@@ -108,6 +108,7 @@ class LoadingSpinner(Widget):
             color=None,
             border_color=None,
         )
+        self.text._pointer_events = False
         self.add_child(self.text)
         self._update_text_position()
 

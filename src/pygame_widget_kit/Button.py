@@ -49,6 +49,7 @@ class Button(UIComponent):
         self.text_color =text_color
         self.padding = padding
         self.text = Text(self.text_str,pos = self.padding,text_color=text_color,bg_color=None)
+        self.text._pointer_events = False
         
         self.click_function = None
 

@@ -217,6 +217,8 @@ class CodeEditor(TextInput):
             self.request_completions()
 
     def draw(self, surface):
+        if not self.visible:
+            return
         UIComponent.draw(self, surface)
         self.update()
 

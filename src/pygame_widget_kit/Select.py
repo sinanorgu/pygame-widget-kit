@@ -48,6 +48,7 @@ class Select(UIComponent):
             pos=(8, 8),
             text_color=(0,0,0)
         )
+        self.text._pointer_events = False
         self.add_child(self.text)
 
         # Dropdown option container

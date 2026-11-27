@@ -27,7 +27,7 @@ Python'a uygun dağıtımı dependency'lerin `Requires-Python` bilgisine göre s
 
 **Mevcut metadata `>=3.7` iddiası sorunludur.** Production modüllerindeki
 ertelenmemiş `tuple[...]` / `list[...]` anotasyonları Python 3.7/3.8'de import'u
-engeller. Bu görev metadata'yı veya production kodunu değiştirmez. Lokal
+engeller. Metadata iddiası değiştirilmedi. Lokal
 doğrulama Python 3.12.4 üzerindedir; CI başlangıç matrisi Python 3.12/Ubuntu'dur.
 3.9'un tüm davranışlar için doğrulandığı iddia edilmez. Ayrıntılar:
 [teknik rapor](TECHNICAL_REPORT.md#python-uyumluluğu).
@@ -132,8 +132,8 @@ olarak tüketmez. Click, widget'ın `on_click()` metodunu doğrudan çağırmaz.
 
 Pozitif wheel yukarı, negatif wheel aşağıdır. `press_key(..., mods=...)` geçici
 modifier kullanır; Ctrl, Shift, Alt ve Meta için context manager da kullanılabilir.
-`key_up` gerçek KEYUP üretir; mevcut UIManager'ın onu iletmemesi ayrı bir
-regression testinde görünürdür. Sürücü bu framework eksikliğini telafi etmez.
+`key_up` gerçek KEYUP üretir; UIManager hem KEYDOWN hem KEYUP iletir.
+Her ikisinin focused component'a ulaşması regression testleriyle korunur.
 
 `type_text`, mevcut TextInput API'sinin tükettiği `KEYDOWN.unicode` alanını
 kullanır; newline/Tab için ilgili tuş event'lerini üretir. SDL `TEXTINPUT`/IME
@@ -224,8 +224,8 @@ def test_hidden_button_during_press_does_not_fire(root, driver):
 ```
 
 Mevcut bug nedeniyle başarısız olan test kalır. `skip`, `xfail`, zayıflatılmış
-assertion veya hata yutan CI adımı eklenmez. Bu görev production düzeltmesi
-içermez; başarısız testlerin nedenleri [sonuç raporunda](REPORT.md) kayıtlıdır.
+assertion veya hata yutan CI adımı eklenmez. Production düzeltmesinden sonra
+aynı test geçmelidir; güncel durum [sonuç raporunda](REPORT.md) kayıtlıdır.
 
 ## Coverage ve sıra bağımsızlığı
 
@@ -301,8 +301,8 @@ Workflow dosyası tek başına merge engeli kurmaz. Repository yöneticisi ilk C
    force push veya yönetici bypass'ının test engelini aşmasına izin vermeyin.
 7. Kaydedin; başarısız testli PR'ın merge edilemediğini doğrulayın.
 
-Mevcut hatalar giderilmedikçe bu check kırmızı kalacaktır. İlgili ayarları bu
-görev değiştirmez. Hesabın planına ve yetkilerine göre branch protection veya
+Herhangi bir test veya paketleme kontrolü başarısızsa check kırmızı kalır.
+Remote ayarlar değiştirilmedi. Hesabın planına ve yetkilerine göre branch protection veya
 eşdeğer aktif Ruleset kullanılabilir. Merge queue kullanılırsa ayrıca
 `merge_group` trigger'ı eklenmelidir; başlangıç workflow'u onu içermez.
 [GitHub kurulum belgesi](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule)

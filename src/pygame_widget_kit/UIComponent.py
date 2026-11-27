@@ -87,6 +87,9 @@ class UIComponent:
             self.absolute_rect[3],
         )
 
+    def _get_child_event_clip_rect(self, child):
+        return self.get_children_clip_rect()
+
     def draw_child(self, surface: pygame.Surface):
         clip_rect = self.get_children_clip_rect()
         old_clip = None
@@ -107,8 +110,8 @@ class UIComponent:
             surface.set_clip(old_clip)
 
     def is_in_rect(self,pos):
-        if self.absolute_rect[0]<pos[0] < self.absolute_rect[0]+self.absolute_rect[2] and \
-            self.absolute_rect[1]<pos[1] < self.absolute_rect[1]+self.absolute_rect[3]:
+        if self.absolute_rect[0]<=pos[0] < self.absolute_rect[0]+self.absolute_rect[2] and \
+            self.absolute_rect[1]<=pos[1] < self.absolute_rect[1]+self.absolute_rect[3]:
             return True
         return False
     

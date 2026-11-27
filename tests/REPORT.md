@@ -1,220 +1,137 @@
-# Test altyapısı sonuç raporu
+# Framework düzeltmeleri ve doğrulama raporu
 
-Tarih: 27 Kasım 2026. **273 test gerçekten çalıştırıldı: 237 başarılı,
-36 başarısız, 0 error, 0 skipped, 0 xfail.** Başarısızlıklar 15 mevcut framework
-problemine aittir; test altyapısına ait kalan bir setup/teardown veya collection
-hatası yoktur. CI bu sorunlar giderilene kadar başarısız olacaktır.
+**288 test başarılı; 0 başarısız, 0 error, 0 skipped, 0 xfail.** İlk altyapıda
+başarısız olan 36 testin assertion'ları değiştirilmeden bütün BUG-01–BUG-15
+sorunları düzeltildi. Komşu routing davranışlarını korumak için 15 regression
+senaryosu daha eklendi. Önceki kaynak incelemesi ve reproducer eşleştirmeleri
+[ilk teknik raporda](TECHNICAL_REPORT.md) korunuyor.
 
-Production kaynakları, public API, package version (`0.0.6`), runtime
-dependencies ve Python metadata iddiası değiştirilmedi. Commit, push, merge,
-GitHub issue açma veya remote repository ayarı değişikliği yapılmadı.
+`src/main.py` değiştirilmedi. Dosyada görevin başında bulunan kullanıcı
+editlemeleri korundu ve başlangıç/son SHA-256 değerleri eşleştirildi. Package
+version (`0.0.6`), runtime bağımlılığı ve Python metadata iddiası değiştirilmedi.
+Commit, push, merge veya remote ayar değişikliği yapılmadı.
 
-## Oluşturulan ve değiştirilen dosyalar
+## Düzeltilen davranışlar
 
-30 yeni dosya:
+| Alan / dosya | Değişiklik | İlgili bulgular |
+| --- | --- | --- |
+| `UIManager.py` | Bütün UIComponent ağaçlarında recursive hit testing; her seviyede enabled/visible ve ancestor clip kontrolü. Z-index eşitliğinde son eklenen child öncelikli kalır. | BUG-01, BUG-03, BUG-08 |
+| `UIManager.py` | Focus mousedown dispatch'ten önce verilir. Geçersiz, detached veya modal dışında kalan focus/capture temizlenir; mouseup'ta güncel availability ve clip yeniden kontrol edilir. Callback öncesinde capture bırakılır; callback'in yaptığı state değişiklikleri ezilmez. | BUG-02, BUG-04, BUG-05, BUG-09, BUG-13 |
+| `UIManager.py` | Modal root bir kez seçilir; recursion sırasında child listesi değiştirilmez. KEYDOWN ve KEYUP focused, uygun component'a iletilir. | BUG-06, BUG-07 |
+| `UIManager.py` | İlk tree binding'i de component'ın mevcut recursive attachment hook'unu kullanır. | BUG-11 |
+| `UIComponent.py` | Sol/üst dahil, sağ/alt hariç rectangle sınırları. Çizimle aynı clip politikasını routing'e taşıyan protected hook. | BUG-03, BUG-14 |
+| `Button.py`, `Select.py`, `Loading.py` | Sahibi tarafından çizilen dekoratif Text child'ları pointer hedefi olmaz; label üzerine click sahibine gider. | Genel tree recursion düzeltmesinin mevcut widget davranışını koruması |
+| `TextInput.py` | Focus/blur caret ve drag durumunu yönetir; blur multi-click zincirini sıfırlar. Home/End, Shift selection ve Ctrl/Meta ile document sınırları desteklenir. Invisible input event/çizim almaz. | BUG-04, BUG-09, BUG-10, BUG-15 |
+| `CodeEditor.py` | Invisible olduğunda subclass draw da hemen döner. | BUG-10 |
+| `Text.py` | Text ve font setter'ları render, size, rect ve absolute_rect'i birlikte günceller. Ölçü değişince parent layout invalidate edilir; font güncellemesi text rengini korur. | BUG-12 |
+| `Layout.py` | Collapsible hit alanı gerçek animated layout yüksekliğini kullanır. Child clip çizilen body alanıyla aynıdır; kapalı içerik click çalmaz. Modal subtree için draw'daki body-clip istisnası routing'de de korunur; dış viewport sınırı geçerlidir. | BUG-03 için gerçek demo düzeninde doğru clipping |
 
-| Konum | Yeni dosyalar |
-| --- | --- |
-| Repository kökü | `requirements-test.txt`, `MANIFEST.in` |
-| `scripts/` | `check_distribution.py` |
-| `.github/workflows/` | `tests.yml` |
-| `tests/` | `__init__.py`, `conftest.py`, `test_infrastructure.py`, `README.md`, `TECHNICAL_REPORT.md`, `REPORT.md` |
-| `tests/helpers/` | `__init__.py`, `driver.py`, `components.py`, `cases.py`, `order.py` |
-| `tests/unit/` | `test_component.py`, `test_manager.py`, `test_widget_methods.py`, `test_animation.py`, `test_layout.py` |
-| `tests/interaction/` | `test_buttons.py`, `test_selection.py`, `test_slider.py`, `test_text_input.py`, `test_layout_and_editors.py`, `test_animated_widgets.py`, `test_render_contracts.py` |
-| `tests/integration/` | `test_user_flows.py` |
-| `tests/regression/` | `test_event_routing.py`, `test_rendering_and_state.py` |
+Constructor imzaları veya mevcut public metotların çağrılma biçimleri
+değiştirilmedi. Eklenen yardımcılar protected/internal'dır. Var olan public
+focus ve clip hook'ları TextInput/CollapsibleContainer tarafından override edilir.
 
-3 mevcut dosya değişti:
+## Test sonuçları
 
-- `pyproject.toml`: yalnız runtime paketini seçen setuptools konfigürasyonu,
-  pytest marker/config ve branch coverage ayarları. Test dependency/extra ve
-  zorunlu minimum coverage threshold yoktur.
-- `.gitignore`: lokal venv, pytest cache, coverage ve JUnit çıktıları.
-- `README.md`: test kurulumu ve test dokümanlarına bağlantı.
+| Katman | Önce başarılı / toplam | Sonra başarılı / toplam |
+| --- | ---: | ---: |
+| Altyapı | 14 / 14 | 14 / 14 |
+| Unit | 101 / 108 | 108 / 108 |
+| Interaction | 111 / 117 | 117 / 117 |
+| Integration | 11 / 13 | 13 / 13 |
+| Regression | 0 / 21 | 36 / 36 |
+| **Toplam** | **237 / 273** | **288 / 288** |
 
-Çalıştırma sırasında ayrıca `.venv/`, `.coverage`, `coverage.xml`,
-`coverage.json`, `htmlcov/`, `test-results.xml`, `test-results-reverse.xml` ve
-`test-results-shuffle.xml` oluşturuldu. Bunlar ignore edilen lokal çıktılardır;
-kaynak dosyası olarak eklenmez. Ayrıntılı lokal log'lar
-`/tmp/pygame-widget-full.log`, `/tmp/pygame-widget-reverse.log` ve
-`/tmp/pygame-widget-shuffle.log` konumundadır.
+Yeni `regression/test_routing_fix_edges.py` testleri collapsed body'nin arka
+plandaki düğmeye click çalmamasını, nominal rect'ten daha yüksek expanded
+content'i, section dışına açılan dropdown'u, dış viewport clip'ini, clip dışında
+release'i, gizlenen/disabled input'un hover/focus/drag temizliğini, callback ile
+modal açılmasını, dolu input'lar arasında ilk click ile caret yerleşimini,
+Home/End selection sınırlarını ve Text resize sonrası layout reflow'u kapsar.
 
-## Mimari ve uygulanmış aşamalar
-
-Önce bütün production package incelendi, sonra dummy SDL fixture'ları ve reusable
-UI driver kuruldu/doğrulandı. Ardından unit, interaction, integration ve regression
-testleri eklendi; son olarak CI ve dokümantasyon tamamlandı.
-
-Function-scope fixture'lar her test için yeni SDL lifecycle, display, queue,
-input state, clock, clipboard, root ve manager sağlar. Gerçek event'ler
-UIManager'dan geçer; tree/routing/widget logic mock'lanmaz. InputState mouse ve
-modifier global fonksiyonlarını event'lerle eşler. Frame helper aynı delta time
-ile clock ve AnimationManager'ı ilerletip gerçek root draw'ı çağırır. Clipboard
-yalnız OS/SDL sınırında izole edilir. Callback kontrolleri Mock kullanır.
-
-Driver/fixture kontrolleri ayrıca açık state bırakan iki test içerir: active,
-focus, modal, pressed mouse, modifier, clipboard, queue ve animasyonlar sonraki
-testlere taşınmaz. Normal, ters ve seed ile karıştırılmış sıranın JUnit kayıtları
-test kimliği ve outcome bazında birebir karşılaştırıldı.
-
-## Gerçek doğrulama
-
-Ortam: macOS arm64, Python **3.12.4**, Pygame **2.6.1** (ayrı venv, pygame-ce
-kurulu değil), pytest **8.4.2**, pytest-cov **6.3.0**, coverage **7.17.5**.
-Geliştirme kurulumu `python -m pip install -e . -r requirements-test.txt`
-ile yapılır; normal kütüphane kurulumu test araçlarını içermez.
-`python -m pip check` dependency problemi bulmadı.
-SDL video/audio driver'ları `dummy` idi.
+Gerçek ortam: macOS arm64, Python 3.12.4, Pygame 2.6.1, pytest 8.4.2,
+pytest-cov 6.3.0, coverage 7.17.5. SDL video/audio driver'ları dummy'dir.
 
 ```bash
-.venv/bin/python -m pytest --cov=pygame_widget_kit --cov-report=term-missing --cov-report=xml --cov-report=html --cov-report=json --junitxml=test-results.xml -q --tb=short
-.venv/bin/python -m pytest -p tests.helpers.order --test-order=reverse --junitxml=test-results-reverse.xml -q --tb=line
-.venv/bin/python -m pytest -p tests.helpers.order --test-order=shuffle --test-seed=20261127 --junitxml=test-results-shuffle.xml -q --tb=line
+.venv/bin/python -m pytest --cov=pygame_widget_kit --cov-report=term-missing --cov-report=xml --cov-report=json --cov-report=html --junitxml=test-results.xml -q
+.venv/bin/python -m pytest -p tests.helpers.order --test-order=reverse --junitxml=test-results-reverse.xml -q
+.venv/bin/python -m pytest -p tests.helpers.order --test-order=shuffle --test-seed=20261127 --junitxml=test-results-shuffle.xml -q
 ```
 
-Üç tam çalıştırmanın her biri exit code **1** verdi: aynı 237 test başarılı,
-aynı 36 test başarısız. Hiçbir failure ignore edilmedi. Altyapı dosyası ayrıca
-tek başına çalıştırıldı ve **14/14** geçti. `git diff --check` temizdir.
-
-| Katman | Toplam | Başarılı | Başarısız |
-| --- | ---: | ---: | ---: |
-| Altyapı | 14 | 14 | 0 |
-| Unit | 108 | 101 | 7 |
-| Interaction | 117 | 111 | 6 |
-| Integration | 13 | 11 | 2 |
-| Regression | 21 | 0 | 21 |
-| **Toplam** | **273** | **237** | **36** |
-
-Regresyon testleri bug'ların düzeltildiğini varsayan doğru sözleşmeleri assert
-eder; mevcut framework değişmediği için hepsi kırmızıdır. Hatalı davranışlar
-beklenen sonuç yapılmadı, skip/xfail kullanılmadı.
+Normal, ters ve sabit seed ile karıştırılmış sıra sonuçları aynı test kimlikleri
+üzerinden karşılaştırılır. Ayrıntılı lokal log'lar `/tmp/pygame-widget-fixed-coverage.log`,
+`/tmp/pygame-widget-fixed-reverse.log`, `/tmp/pygame-widget-fixed-shuffle.log`
+konumundadır. İlk düzeltme öncesi gerçek çalıştırma
+`/tmp/pygame-widget-before-fixes.log` içindedir: 237 başarılı, 36 başarısız.
 
 ## Coverage
 
-Tam normal sıra çalıştırmasının `coverage.json` sonuçları:
+- Satır/statements: **3027 / 4001 = %75,66**.
+- Branch: **880 / 1430 = %61,54**.
+- Birleşik line+branch: **%71,94** (terminalde %72).
+- Zorunlu minimum eşik ve kapsam dışı bırakılmış satır yoktur.
 
-- Satır/statements: **2924 / 3916 = %74,67**.
-- Branch: **849 / 1408 = %60,30**.
-- Birleşik line+branch: **%70,87**; terminalde yuvarlanmış **%71**.
-- Hariç bırakılan satır: **0**. Minimum başarı eşiği tanımlanmadı.
+Raporlar: `coverage.xml`, `coverage.json`, `htmlcov/index.html` ve
+`test-results.xml`. TextInput dosyasındaki eski public olmayan `__TextInput`
+implementasyonu da ölçüme dahildir; aktif sınıfın tek başına oranı olarak
+okunmamalıdır. OS dialog/clipboard process'leri gerçek ortamda çalıştırılmaz.
 
-| Modül | Satır % | Branch % | Birleşik % |
-| --- | ---: | ---: | ---: |
-| Animation | 98,44 | 94,12 | 97,53 |
-| Button | 62,64 | 55,88 | 60,80 |
-| CodeEditor | 98,06 | 86,36 | 95,48 |
-| Layout | 87,23 | 71,67 | 82,59 |
-| Loading | 97,80 | 88,89 | 96,09 |
-| ProgressBar | 91,57 | 71,57 | 87,12 |
-| Radio | 89,71 | 62,50 | 82,61 |
-| Select | 95,89 | 85,00 | 93,55 |
-| Slider | 95,45 | 90,00 | 94,00 |
-| Text | 96,88 | 50,00 | 94,12 |
-| TextArea | 92,94 | 87,50 | 91,45 |
-| TextInput | 48,96 | 37,30 | 45,65 |
-| ToggleButton | 96,74 | 80,00 | 93,75 |
-| UIComponent | 97,03 | 97,92 | 97,32 |
-| UIManager | 84,96 | 73,86 | 80,54 |
-| Widget | 100,00 | 100,00 | 100,00 |
-| __init__ | 100,00 | — | 100,00 |
+## main.py analizi ve tek tıklama gözlemi
 
-TextInput dosyası aktif public TextInput dışında eski `__TextInput`
-implementasyonunu da içerir. Bu kod kapsam dışına çıkarılmadı; dosya oranı aktif
-sınıfın tek başına coverage'ı değildir. Button dosyasındaki gerçek OS file chooser
-akışının çalıştırılmaması da oranı düşürür. Yüksek coverage tüm davranışların doğru
-olduğu anlamına gelmez; başarısızlıklar özellikle contract eksiklerini gösterir.
+Demo `pygame.event.get()` sonucunu her frame bir kez tüketiyor ve event'leri
+bir kez `UIManager.handle_event()` metoduna iletiyor. Callback binding'lerinde
+genel bir çift click şartı, rastgelelik veya event tüketen ikinci döngü bulunmadı.
+Input callback'inde kullanıcı tarafından `get_value()` kullanımına geçilmiş;
+bu değişiklik korundu.
 
-HTML ayrıntısı: repository kökündeki `htmlcov/index.html`. Makine raporları:
-`coverage.xml`, `coverage.json`, `test-results.xml`.
+Framework'te gözlenen belirgin ilgili nedenler:
 
-## Başarısızlıkların nedenleri
+1. Önceki manager mousedown'u focus vermeden önce gönderiyordu. Focus'u olmayan
+   TextInput caret/selection işlemini atlıyor; ilk click yalnız focus verirken
+   sonraki click konumu işliyordu. Bu deterministik bir sıra hatasıydı ve düzeltildi.
+2. Demo collapsed section, scroll ve clipping'i yoğun kullanıyor. Çizilmeyen
+   content'in hit testing'e girmesi yanlış widget'ın click/focus almasına yol
+   açabiliyordu. Routing artık gerçek clip ve collapsed body sınırını uygular.
+3. CollapsibleContainer çizimde sabit rect yüksekliği yerine dinamik layout
+   yüksekliğini kullanıyor. Routing artık aynı yüksekliği kullanır; dropdown'un
+   çizimdeki body clip istisnası da korunur.
 
-[Teknik rapor](TECHNICAL_REPORT.md#testlerle-doğrulanmış-problemler), her problemi
-event dizisi, root cause, reproducer dosyası ve test sayısıyla eşleştirir:
+Ayrıca main döngüsü event'leri ilk `root.draw()` çağrısından **önce** işliyor;
+layout hesapları draw sırasında gerçekleştiği için ilk paint'ten önce gelen
+click eski başlangıç koordinatlarıyla karşılaşabilir. Main değiştirilmedi;
+framework'ün tüm layout aşamasını başka yere taşıyan bir refactor yapılmadı.
+Sol kolon scrollable değil, içeriği viewport'tan yüksek olabiliyor; alttaki
+kontroller clip dışında kalabilir. Progress control satırında beş adet 90px
+düğme ve dört adet 8px boşluk toplam 482px olup 360px satırı aşar; son
+kontrollerin clip edilmesi demo yerleşimi kaynaklıdır. Bunlar yeniden açılışta
+rastgelelik kanıtı değildir ve main üzerinde düzeltme yapılmadı.
 
-| Problem grubu | ID | Başarısız test |
-| --- | --- | ---: |
-| Disabled non-Widget hedeflerin event/focus alması | BUG-01 | 8 |
-| Press sonrası unavailable olan Button'ın callback'i | BUG-02 | 2 |
-| Hit testing'in ancestor clipping'i yok sayması | BUG-03 | 2 |
-| İlk focus click/drag sırasında caret/selection'ın kurulmaması | BUG-04 | 2 |
-| Modal açıkken eski background focus'una keyboard sızması | BUG-05 | 1 |
-| Nested modal hit test'inde sonsuz recursion | BUG-06 | 1 |
-| KEYUP iletilmemesi | BUG-07 | 2 |
-| Genel UIComponent alt ağacına inilmemesi | BUG-08 | 2 |
-| Ancestor hidden/disabled sonrası keyboard'ın sürmesi | BUG-09 | 2 |
-| Invisible TextInput/CodeEditor'ın çizilmesi | BUG-10 | 2 |
-| Manager'dan önce eklenen Loading'in auto-start olmaması | BUG-11 | 1 |
-| Text setter sonrası rectangle boyutlarının eskimesi | BUG-12 | 1 |
-| Yinelenmiş down sonrası eski active flag'inin kalması | BUG-13 | 1 |
-| Görünür sol/üst kenarların click almaması | BUG-14 | 5 |
-| Home/End navigation'ın bulunmaması | BUG-15 | 4 |
-| **Toplam** | | **36** |
+Gerçek `src/main.py` fonksiyonu headless ortamda dört kez başlatıldı. Başlangıç
+mouse konumları `(0, 0)`, `(450, 360)`, `(100, 150)`, `(899, 719)` idi. Kontrol
+script'i yalnız SDL event/time/input sınırlarını kontrol etti; framework event
+routing'i değiştirilmedi. Bir ilk draw'dan sonra aşağıdaki tek-click dizisi her
+başlatmada geçti:
 
-Bu sonuçlarda fixture/driver kurulum problemi yoktur. İlk altyapı denemesinde
-clipboard subprocess guard'ının process-wide kapsamı macOS sistem sorgularını
-etkilemişti; guard TextInput modül referansıyla sınırlandırıldı ve bütün
-çalıştırmalar yeniden yapıldı. Yukarıdaki final sayılar bu düzeltilmiş
-altyapının gerçek sonuçlarıdır.
+- Input'a bir click, `Hi` yazma ve Set label düğmesine bir click: `Label: Hi`.
+- Selection section header'ına bir click ve animasyonun kontrollü ilerlemesi.
+- Standard Button'a bir click: sayaç tam 1.
+- Toggle'a bir click: state ON ve label `Toggle: ON`.
 
-## CI, sınırlamalar ve sonraki adımlar
+Lokal kontrol script'i `/tmp/pygame-widget-demo-smoke.py` konumundadır.
+Fiziksel pencere, masaüstü mouse/keyboard otomasyonu veya OS window activation
+kullanılmadı. Bu sonuç native pencere focus/activation koşullarındaki başlangıç
+şikâyetinin kesin çözüldüğü iddiası değildir; kullanıcı aynı main ile yeniden
+gözlemleyebilir.
 
-### Paketleme doğrulaması
+## Paketleme ve kalan sınırlar
 
-Sonraki kullanıcı talebi doğrultusunda test extra'sı kaldırıldı; pytest,
-pytest-cov ve build yalnız `requirements-test.txt` üzerinden geliştirici
-ortamına kurulur. Yeni kurulum komutu gerçekten çalıştırıldı ve tam test seti
-tekrar **237 başarılı / 36 başarısız** sonuçlandı; runtime dependency kontrolü
-de geçti.
+Wheel ve sdist yeniden build edilerek `scripts/check_distribution.py` ile
+kontrol edilir; test dosyaları dağıtıma dahil edilmez ve tek runtime bağımlılığı
+Pygame kalır. Test araçları `requirements-test.txt` üzerinden geliştirme
+ortamına kurulur. Version değiştirilmedi, artifact yayınlanmadı.
 
-Temiz bir kaynak kopyasından setuptools **70.0.0** ve build **1.3.0** ile
-sdist, ardından bu sdist'ten wheel gerçekten üretildi. Çıktılar:
-`/private/tmp/pygame-widget-release-check/pygame_widget_kit-0.0.6.tar.gz` ve
-`/private/tmp/pygame-widget-release-check/pygame_widget_kit-0.0.6-py3-none-any.whl`.
-`scripts/check_distribution.py` her iki artifact için başarılı oldu:
-
-- Kütüphanenin bütün **17 Python modülü** mevcut.
-- Test dosyaları, CI dosyaları, demo `main.py`, geliştirme script'leri ve test
-  requirements dosyası dağıtıma dahil değil.
-- Metadata yalnız **`pygame>=2.0.0`** runtime bağımlılığını bildiriyor;
-  pytest/pytest-cov/build veya test extra'sı bildirmiyor.
-- Wheel ayrıca temiz consumer venv'e `--no-index --no-deps --no-compile` ile
-  kuruldu. Python `-I` ile repository import yolundan çıkarılarak kütüphanenin
-  bulunduğu, `tests` ve pytest modüllerinin bulunmadığı doğrulandı. Dependency
-  çözümlemesi bu lokal kurulumda kapatıldı; bağımlılık listesi ayrıca artifact
-  metadata'sı üzerinden doğrulandı.
-- Kontrol fonksiyonlarının test dosyalarını, pytest dependency'sini ve test
-  extra'sını reddettiği negatif örneklerle de doğrulandı.
-
-Paket build'leri repository'nin mevcut `dist/` dosyalarının üzerine yazmadı;
-hiçbir artifact yayınlanmadı. CI aynı içerik denetimini her çalıştırmada yapar.
-
-### CI ve kalan kapsam
-
-Workflow Ubuntu/Python 3.12 ile editable kurulum, ayrı geliştirme bağımlılıkları,
-wheel/sdist build ve içerik denetimi, tam pytest çalıştırması, coverage ve JUnit
-artifact'leri sağlar. Sabit merge kontrol adı
-**`Widget functional tests (required)`**; matris genişlese de sabit kalacak
-ayrı bir sonuç job'ıdır. Testler başarısızken bu job da başarısız olur.
-Branch protection kurulumu [test rehberinde](README.md#github-actions-ve-main-koruması)
-anlatılır. Remote ayarlar değiştirilmedi; workflow GitHub üzerinde çalıştırılmadı.
-Bu görev main merge engelinin remote'da etkinleştirildiğini iddia etmez.
-
-Python `>=3.7` metadata iddiası import-time builtin generic anotasyonlarıyla
-uyuşmaz. En az 3.9 gerektiren kaynak bulgusu raporlandı; yalnız 3.12.4 runtime
-test edildi. Metadata sessizce değiştirilmedi.
-
-Henüz özel test matrisi bulunmayan başlıca alanlar: TextInput scrollbar thumb
-drag/köşe bölgeleri, double/triple click, modifier+mouse selection, word
-navigation/deletion, uzun undo history sınırı, context-menu paste, OS
-clipboard/dialog adaptörleri, IME/TEXTINPUT ve pencere focus kaybı. TextArea
-editable/scrollable API sunmaz; CodeEditor autocomplete popup API sunmaz.
-Başka Python/OS/Pygame sürümleri bu lokal doğrulamada kapsanmadı. Bu kapsamın
-tam açıklaması ve test edilebilirlik maliyetleri
-[teknik raporda](TECHNICAL_REPORT.md#test-edilebilirlik-ve-henüz-kapsanmayan-alanlar).
-
-Önerilen devam: önce doğrulanmış routing/focus/modal/clipping sorunlarını ayrı
-production değişiklikleriyle düzeltmek, aynı testleri yeşile döndürmek ve Python
-destek kararını netleştirmek. Ardından eksik text editing köşeleri ve CI matrisini
-genişletmek; bütün testler geçtiğinde yöneticinin required check'i etkinleştirmesi.
+Python `>=3.7` iddiasının builtin generic anotasyonlarıyla uyuşmaması ayrı bir
+metadata/uyumluluk konusudur ve bu düzeltmelerde değiştirilmedi. Ubuntu CI,
+başka Python/Pygame sürümleri ve native window focus kaybı henüz lokal
+çalıştırma kapsamında değildir. TextInput scrollbar thumb/köşe etkileşimleri,
+word navigation/deletion, uzun undo history sınırları ve context-menu paste
+matrisini genişletme alanları önceki teknik raporda kayıtlıdır.

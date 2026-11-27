@@ -1,6 +1,12 @@
-# Kaynak analizi ve teknik bulgular
+# İlk kaynak analizi ve teknik bulgular (düzeltme öncesi)
 
-Bu rapor test altyapısı görevi sırasında incelenen bütün
+**Güncel durum:** aşağıdaki BUG-01–BUG-15 bulguları sonraki production
+düzeltmesinde giderildi; eski başarısız testler korunarak yeşile döndü.
+Güncel test sonuçları, uygulanan değişiklikler ve `main.py` analizi
+[sonuç raporunda](REPORT.md). Aşağıdaki kaynak açıklamaları ve başarısızlık
+sayıları ilk test altyapısının düzeltme öncesi durumunu kaydeder.
+
+Bu rapor ilk test altyapısı görevi sırasında incelenen bütün
 `src/pygame_widget_kit/` modüllerini ve testlerle yeniden üretilen mevcut
 problemleri kapsar. Production kodunda düzeltme yapılmadı. `BUG-xx` numaraları
 yerel rapor kimlikleridir; GitHub issue açılmadı veya varmış gibi numara verilmedi.

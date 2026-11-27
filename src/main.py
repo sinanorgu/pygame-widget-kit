@@ -7,7 +7,7 @@ SCREEN_HEIGHT = 720
 
 
 def update_label_from_input(input_box: TextInput, label: Text):
-    label.set_text(f"Label: {input_box.text_value}")
+    label.set_text(f"Label: {input_box.get_value()}")
 
 
 def update_select_label(select: Select, label: Text):
@@ -347,8 +347,8 @@ def main():
     root.add_child(page)
 
     input_section = create_section("Inputs", collapsed=False, height=190)
-    input_box = TextInput(rect=(0, 0, 220, 500), initial_text="a",show_scrollbars=True)
-    update_button = Button("Update label", pos=(0, 0), size=(150, 34))
+    input_box = TextInput(rect=(0, 0, 180, 30), initial_text="")
+    update_button = Button("Set label", pos=(0, 0), size=(100, 30))
     value_label = Text("Label: (empty)", pos=(0, 0), text_color=(0, 0, 0))
     update_button.click_bind(update_label_from_input, input_box, value_label)
 

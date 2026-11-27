@@ -204,8 +204,8 @@ Subclass `UIComponent` and override any of the following hooks:
 For development, run `python -m pip install -e . -r requirements-test.txt`, then `python -m pytest`.
 Published packages include only the library; tests and test dependencies are excluded.
 See [tests/README.md](tests/README.md) for headless fixtures, the UI driver,
-coverage, CI, and branch protection setup. Known framework defects currently
-produce failing tests; see the [verification report](tests/REPORT.md).
+coverage, CI, and branch protection setup. See the
+[verification report](tests/REPORT.md) for the current results and fixed defects.
 
 ## License
 

@@ -544,8 +544,29 @@ class CollapsibleContainer(VBoxLayout):
             self.parent.mark_layout_dirty()
 
     def on_click(self, event):
-        if self._header_rect.collidepoint(event.pos):
+        header = pygame.Rect(*self.absolute_rect[:3], self.header_height)
+        if header.collidepoint(event.pos):
             self.toggle(animated=True)
+
+    def is_in_rect(self, pos):
+        return pygame.Rect(*self.absolute_rect[:3], self.get_layout_height()).collidepoint(pos)
+
+    def get_children_clip_rect(self):
+        self.content_height = self._measure_content_height()
+        return pygame.Rect(
+            self.absolute_rect[0],
+            self.absolute_rect[1] + self.header_height + self.padding,
+            self.absolute_rect[2],
+            max(0, round(self.content_height * self.animated_height_ratio)),
+        )
+
+    def _get_child_event_clip_rect(self, child):
+        # draw() defers the modal's subtree until after restoring the body clip.
+        # Outer viewport clips still apply when UIManager walks its ancestors.
+        modal = self.ui_manager.modal if self.ui_manager is not None else None
+        if modal is not None and self._contains_component(child, modal):
+            return None
+        return self.get_children_clip_rect()
 
     def set_position(self, x: int, y: int):
         self.rect = (x, y, self.rect[2], self.rect[3])
@@ -683,12 +704,7 @@ class CollapsibleContainer(VBoxLayout):
 
         pygame.draw.rect(surface, self.border_color, area_rect, 2, border_radius=5)
 
-        clip_rect = pygame.Rect(
-            self.absolute_rect[0],
-            self.absolute_rect[1] + self.header_height + self.padding,
-            self.absolute_rect[2],
-            max(0, round(self.content_height * self.animated_height_ratio)),
-        )
+        clip_rect = self.get_children_clip_rect()
         old_clip = surface.get_clip()
         effective_clip = clip_rect.clip(old_clip)
         surface.set_clip(effective_clip)

@@ -1852,11 +1852,26 @@ class TextInput(UIComponent):
 
         self.context_menu = None
 
+    def on_focus(self):
+        super().on_focus()
+        self.caret_visible = True
+        self.last_blinked_at = time.time()
+
+    def on_blur(self):
+        super().on_blur()
+        self.dragging = False
+        self._scroll_drag_mode = None
+        self._scroll_drag_offset = 0
+        self._click_count = 0
+        self._last_click_time = 0.0
+        self._reset_typing_burst()
+        self.caret_visible = False
+
     def on_click(self, event):
         self.handle_event(event)
 
     def handle_event(self, event: pygame.event.Event):
-        if not self.enabled:
+        if not self.visible or not self.enabled:
             return
 
         if event.type == pygame.MOUSEMOTION and self._scroll_drag_mode is not None:
@@ -2082,6 +2097,16 @@ class TextInput(UIComponent):
                 self._delete_next_char()
             return
 
+        if event.key in (pygame.K_HOME, pygame.K_END):
+            self._reset_typing_burst()
+            if event.key == pygame.K_HOME:
+                target = self._doc_start_pos() if has_ctrl_or_cmd else self._current_line_start_pos()
+            else:
+                target = self._doc_end_pos() if has_ctrl_or_cmd else self._current_line_end_pos()
+            self._set_cursor_pos(target, keep_selection=has_shift)
+            self._preferred_col = None
+            return
+
         if event.key == pygame.K_RIGHT:
             self._reset_typing_burst()
             if self.has_selection() and not has_shift and not has_word_mod and not has_cmd:
@@ -2292,6 +2317,8 @@ class TextInput(UIComponent):
             pygame.draw.rect(surface, self._scrollbar_track_color, corner)
 
     def draw(self, surface):
+        if not self.visible:
+            return
         super().draw(surface)
         self.update()
 
