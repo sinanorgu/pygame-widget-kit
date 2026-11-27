@@ -199,6 +199,14 @@ Subclass `UIComponent` and override any of the following hooks:
 - `handle_event(event)` for keyboard/mouse logic
 - `on_click(event)` for click behavior
 
+## Automated tests
+
+For development, run `python -m pip install -e . -r requirements-test.txt`, then `python -m pytest`.
+Published packages include only the library; tests and test dependencies are excluded.
+See [tests/README.md](tests/README.md) for headless fixtures, the UI driver,
+coverage, CI, and branch protection setup. Known framework defects currently
+produce failing tests; see the [verification report](tests/REPORT.md).
+
 ## License
 
 MIT

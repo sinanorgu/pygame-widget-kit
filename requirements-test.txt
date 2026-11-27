@@ -1,0 +1,4 @@
+# Development/CI tools only; excluded from published distributions.
+pytest>=7.4,<9
+pytest-cov>=4.1,<7
+build>=1.0,<2
