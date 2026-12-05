@@ -47,12 +47,17 @@ class UIManager:
                 self.focused.begin_edit()
         else:
             self.navigation_input.close()
-            def finish_sessions(component):
-                if getattr(component, "edit_session", None) is not None:
-                    component.end_edit()
+
+            def finish_editing(component):
+                if (getattr(component, "editing", False)
+                        or getattr(component, "edit_session", None) is not None):
+                    end_edit = getattr(component, "end_edit", None)
+                    if end_edit is not None:
+                        end_edit()
                 for child in component.children:
-                    finish_sessions(child)
-            finish_sessions(self.root)
+                    finish_editing(child)
+
+            finish_editing(self.root)
 
     @property
     def modal(self):

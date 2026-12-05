@@ -23,6 +23,8 @@ class Radio(Widget):
 
         self.options_text = options
         self.selected_index = default_index
+        self._highlighted_index = default_index
+        self.editing = False
 
         self.item_height = item_height
         self.spacing = spacing
@@ -63,6 +65,37 @@ class Radio(Widget):
     def set_index(self, index):
         if 0 <= index < len(self.options_text):
             self.selected_index = index
+            self.end_edit()
+
+    @property
+    def highlighted_index(self):
+        """Available option being previewed, independent of the saved value."""
+        available = [index for index, option in enumerate(self.options)
+                     if option.visible and option.enabled]
+        if self._highlighted_index in available:
+            return self._highlighted_index
+        if self.selected_index in available:
+            return self.selected_index
+        return available[0] if available else None
+
+    def end_edit(self):
+        """Discard an unconfirmed preview; the saved selection stays intact."""
+        self.editing = False
+        self._highlighted_index = self.selected_index
+
+    def on_focus(self):
+        super().on_focus()
+        self.end_edit()
+
+    def on_blur(self):
+        super().on_blur()
+        self.end_edit()
+
+    def get_navigation_rect(self):
+        index = self.highlighted_index
+        if self.focused and self.editing and index is not None:
+            return self.options[index].get_navigation_rect()
+        return super().get_navigation_rect()
 
     def handle_event(self, event):
         if not self.visible or not self.enabled:
@@ -74,23 +107,39 @@ class Radio(Widget):
         from .Navigation import UIAction
         if not self.visible or not self.enabled:
             return False
-        if action in (UIAction.UP, UIAction.DOWN):
+        if action == UIAction.CANCEL and self.editing:
+            self.end_edit()
+            return True
+        if self.editing and action in (UIAction.LEFT, UIAction.RIGHT):
+            return True
+        if self.editing and action in (UIAction.UP, UIAction.DOWN):
+            current = self.highlighted_index
+            if current is None:
+                return True
             step = 1 if action == UIAction.DOWN else -1
-            indices = range(self.selected_index + step,
+            indices = range(current + step,
                             len(self.options) if step > 0 else -1, step)
             for index in indices:
                 option = self.options[index]
                 if option.visible and option.enabled:
-                    return option.activate()
-            # At the first/last available option, let layout navigation move
-            # out of the group instead of trapping focus inside it.
-            return False
+                    self._highlighted_index = index
+                    if self.ui_manager is not None:
+                        self.ui_manager.ensure_visible(self)
+                    break
+            return True
         return super().handle_ui_action(action)
 
     def activate(self):
-        if self.options and self.visible and self.enabled:
-            return self.options[self.selected_index].activate()
-        return False
+        index = self.highlighted_index
+        if index is None or not self.visible or not self.enabled:
+            return False
+        if not self.editing:
+            self._highlighted_index = self.selected_index
+            self.editing = True
+            if self.ui_manager is not None:
+                self.ui_manager.ensure_visible(self)
+            return True
+        return self.options[index].activate()
 
     def draw(self, surface: pygame.Surface):
         if not self.visible:
@@ -162,7 +211,7 @@ class RadioOption(Button):
     def activate(self):
         if not self.visible or not self.enabled:
             return False
-        self.radio.selected_index = self.index
+        self.radio.set_index(self.index)
         if self.click_function is not None:
             self.click_function()
         return True

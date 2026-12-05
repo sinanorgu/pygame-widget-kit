@@ -241,10 +241,18 @@ ui.handle_action(UIAction.DOWN)  # one-shot action from another input source
 
 Button, ToggleButton, Select, Radio, Slider, TextInput, CodeEditor, and
 CollapsibleContainer participate automatically. Radio is one focus stop;
-up/down selects an enabled, visible option to match its vertical layout. At the
-first/last available option, another up/down command leaves the group in that
-direction. Left/right navigates to neighboring controls without changing the
-radio value. Slider left/right adjusts by `step`
+arrows normally move past the entire group without changing its value. Accept
+enters editing, up/down previews enabled, visible options, and another Accept
+commits the highlighted option and ends editing. Cancel or focus loss discards
+the preview. The focus outline marks the previewed row while the radio dot
+continues to show the committed value. Mouse clicks still select directly.
+`Radio.highlighted_index` exposes the preview; `selected_index` and `get_value()`
+expose the committed selection. Navigation and previews do not fire option
+callbacks; confirmation or mouse selection does. While editing, directional
+input stays in the group; outside editing, arrows navigate to neighboring
+controls. This uses the same `editing`, `end_edit()` and `handle_ui_action()`
+contracts as other editable controls, without widget-specific manager routing.
+Slider left/right adjusts by `step`
 (default `1`), while up/down leaves the slider. For a slider inside a horizontal
 menu, pass `navigation_edit_mode=True`: Accept enters/leaves adjustment mode,
 Cancel leaves it, and left/right outside that mode moves focus. A collapsible

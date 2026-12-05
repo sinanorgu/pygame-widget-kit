@@ -300,7 +300,10 @@ def test_toggle_and_radio_are_semantic_controls(navigation, root, driver):
     assert toggle.state
     driver.press_key(pygame.K_DOWN)
     assert navigation.focused is radio
+    driver.press_key(pygame.K_RETURN)
     driver.press_key(pygame.K_DOWN)
+    assert radio.highlighted_index == 2 and radio.get_value() == "A"
+    driver.press_key(pygame.K_RETURN)
     assert radio.get_value() == "C"
     assert all(option not in navigation.navigation.candidates() for option in radio.options)
     driver.click_widget(radio.options[0])

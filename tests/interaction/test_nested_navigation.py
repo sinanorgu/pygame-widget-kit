@@ -277,22 +277,20 @@ def test_unmapped_horizontal_direction_stays_in_a_vertical_section(navigation, r
     assert navigation.focused is narrow
 
 
-def test_radio_uses_vertical_arrows_and_leaves_at_option_boundaries(navigation, menu, driver):
+def test_radio_is_one_navigation_stop_until_accept_starts_editing(navigation, menu, driver):
     radio = Radio((0, 0, 220, 90), ["A", "B", "C"])
     after = Button("After radio", size=(120, 32))
     menu.first.add_child(radio)
     menu.first.add_child(after)
     navigation.set_focus(menu.button)
-    for expected_focus, expected_index in (
-            (radio, 0), (radio, 1), (radio, 2), (after, 2)):
+    for expected_focus in (radio, after):
         driver.press_key(pygame.K_DOWN)
         assert navigation.focused is expected_focus
-        assert radio.selected_index == expected_index
-    for expected_focus, expected_index in (
-            (radio, 2), (radio, 1), (radio, 0), (menu.button, 0)):
+        assert radio.selected_index == 0 and not radio.editing
+    for expected_focus in (radio, menu.button):
         driver.press_key(pygame.K_UP)
         assert navigation.focused is expected_focus
-        assert radio.selected_index == expected_index
+        assert radio.selected_index == 0 and not radio.editing
 
 
 def test_radio_skips_unavailable_options_and_calls_only_changed_option(navigation, menu, driver):
@@ -304,12 +302,20 @@ def test_radio_skips_unavailable_options_and_calls_only_changed_option(navigatio
         option.click_bind(callback)
     menu.first.add_child(radio)
     navigation.set_focus(radio)
+    driver.press_key(pygame.K_RETURN)
     driver.press_key(pygame.K_DOWN)
-    assert radio.get_value() == "D" and navigation.focused is radio
+    assert radio.highlighted_index == 3 and radio.get_value() == "A"
+    for callback in callbacks:
+        callback.assert_not_called()
+    driver.press_key(pygame.K_RETURN)
+    assert radio.get_value() == "D" and not radio.editing
     driver.press_key(pygame.K_DOWN)
     assert navigation.focused is menu.closed and radio.get_value() == "D"
     navigation.set_focus(radio)
+    driver.press_key(pygame.K_RETURN)
     driver.press_key(pygame.K_UP)
+    assert radio.highlighted_index == 0 and radio.get_value() == "D"
+    driver.press_key(pygame.K_RETURN)
     assert radio.get_value() == "A"
     callbacks[0].assert_called_once()
     callbacks[3].assert_called_once()
@@ -347,8 +353,13 @@ def test_dpad_changes_radio_vertically_and_section_horizontally(navigation, menu
     radio = Radio((0, 0, 220, 90), ["A", "B", "C"])
     menu.first.add_child(radio)
     navigation.set_focus(radio)
+    driver.controller_button(pygame.CONTROLLER_BUTTON_A)
+    driver.controller_button(pygame.CONTROLLER_BUTTON_A, False)
     driver.controller_button(pygame.CONTROLLER_BUTTON_DPAD_DOWN)
     driver.controller_button(pygame.CONTROLLER_BUTTON_DPAD_DOWN, False)
+    assert radio.get_value() == "A" and radio.highlighted_index == 1
+    driver.controller_button(pygame.CONTROLLER_BUTTON_A)
+    driver.controller_button(pygame.CONTROLLER_BUTTON_A, False)
     assert radio.get_value() == "B" and navigation.focused is radio
     navigation.set_focus(menu.first)
     driver.controller_button(pygame.CONTROLLER_BUTTON_DPAD_RIGHT)
