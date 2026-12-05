@@ -121,6 +121,13 @@ class UIComponent:
     def _get_child_event_clip_rect(self, child):
         return self.get_children_clip_rect()
 
+    def _get_child_navigation_clip_rect(self, child):
+        return self._get_child_event_clip_rect(child)
+
+    def reveal_for_navigation(self):
+        """Prepare this ancestor to display a focused descendant."""
+        pass
+
     def draw_child(self, surface: pygame.Surface):
         clip_rect = self.get_children_clip_rect()
         old_clip = None

@@ -90,13 +90,24 @@ class FocusNavigation:
         while parent is not None:
             if parent.navigation_group or getattr(parent, "collapsed", False):
                 return False
-            # Offscreen children of scroll views remain reachable by scrolling.
-            if not getattr(parent, "scrollable", False):
-                clip = parent._get_child_event_clip_rect(child)
-                if clip is not None:
-                    rect = rect.clip(clip)
-                    if rect.width <= 0 or rect.height <= 0:
-                        return False
+            clip = parent._get_child_navigation_clip_rect(child)
+            if clip is not None:
+                clip = pygame.Rect(clip)
+                if getattr(parent, "scrollable", False):
+                    # Project the target through this scroll view before
+                    # checking outer clips (e.g. a column inside a page).
+                    delta = 0
+                    if rect.height > clip.height or rect.top < clip.top:
+                        delta = rect.top - clip.top
+                    elif rect.bottom > clip.bottom:
+                        delta = rect.bottom - clip.bottom
+                    scroll = getattr(parent, "_scroll_y", 0)
+                    maximum = getattr(parent, "_max_scroll", 0)
+                    delta = max(-scroll, min(delta, maximum - scroll))
+                    rect.move_ip(0, -round(delta))
+                rect = rect.clip(clip)
+                if rect.width <= 0 or rect.height <= 0:
+                    return False
             child, parent = parent, parent.parent
         return True
 
@@ -115,6 +126,113 @@ class FocusNavigation:
 
         visit(self.manager.modal or self.manager.root)
         return sorted(result, key=lambda item: item.tab_index)
+
+    def _entry(self, component, action, candidates, origin=None):
+        """Choose an entry into a sibling branch without skipping its header."""
+        if not component.visible or not component.enabled:
+            return None
+        if component in candidates and not (
+                action == UIAction.UP and getattr(component, "navigation_axis", None) == "vertical"):
+            return component
+        children = component.children
+        if action in (UIAction.UP, UIAction.LEFT):
+            children = reversed(children)
+        targets = [self._entry(child, action, candidates, origin) for child in children]
+        targets = [target for target in targets if target is not None]
+        if targets:
+            vertical = action in (UIAction.UP, UIAction.DOWN)
+            cross_axis = "horizontal" if vertical else "vertical"
+            if origin is not None and getattr(component, "navigation_axis", None) == cross_axis:
+                coordinate = 0 if vertical else 1
+                position = origin.get_navigation_rect().center[coordinate]
+                return min(targets, key=lambda target: abs(target.get_navigation_rect().center[coordinate] - position))
+            return targets[0]
+        return component if component in candidates else None
+
+    def enter(self, component):
+        """Enter a container at its first eligible control, in tree order."""
+        self.manager.prepare_layout()
+        candidates = self.candidates()
+        for child in component.children:
+            target = self._entry(child, UIAction.DOWN, candidates)
+            if target is not None:
+                return self.manager.set_focus(target)
+        return False
+
+    def leave(self):
+        """Return to the nearest enclosing section within the active scope."""
+        scope = self.manager.modal or self.manager.root
+        component = self.manager.focused
+        if component is scope:
+            return False
+        parent = component.parent if component is not None else None
+        while parent is not None:
+            if getattr(parent, "navigation_section", False) and self.eligible(parent):
+                return self.manager.set_focus(parent)
+            if parent is scope:
+                break
+            parent = parent.parent
+        return False
+
+    def _structured_target(self, current, action, candidates):
+        """Walk layout branches; an exhausted column must not jump columns."""
+        vertical = action in (UIAction.UP, UIAction.DOWN)
+        axis = "vertical" if vertical else "horizontal"
+        forward = action in (UIAction.DOWN, UIAction.RIGHT)
+        scope = self.manager.modal or self.manager.root
+        boundary = None
+        in_vertical_layout = False
+        if action == UIAction.DOWN and getattr(current, "navigation_axis", None) == "vertical":
+            for child in current.children:
+                target = self._entry(child, action, candidates)
+                if target is not None:
+                    return True, target
+        node = current
+        while node is not scope and node.parent is not None:
+            parent = node.parent
+            parent_axis = getattr(parent, "navigation_axis", None)
+            in_vertical_layout = in_vertical_layout or parent_axis == "vertical"
+            if parent_axis is None and parent is not scope and boundary is None:
+                branch = [item for item in candidates if self.manager._is_descendant(item, parent)]
+                target = self._spatial_target(current, action, branch)
+                if target is not None:
+                    return True, target
+            if parent_axis == axis:
+                boundary = parent
+                index = parent.children.index(node)
+                siblings = parent.children[index + 1:] if forward else reversed(parent.children[:index])
+                # Headers have no preferred column; controls retain alignment
+                # when moving between horizontal rows or vertical columns.
+                origin = None if getattr(current, "navigation_section", False) and vertical else current
+                for sibling in siblings:
+                    target = self._entry(sibling, action, candidates, origin)
+                    if target is not None:
+                        return True, target
+                if action == UIAction.UP and parent in candidates:
+                    return True, parent
+            if action == UIAction.LEFT and getattr(parent, "navigation_section", False) and parent in candidates:
+                return True, parent
+            node = parent
+        if boundary is not None:
+            target = self._entry(boundary, action, candidates, current) if self.manager.navigation_config.wrap else None
+            return True, target
+        if not vertical and in_vertical_layout:
+            return True, None
+        return False, None
+
+    @staticmethod
+    def _spatial_target(current, action, candidates):
+        x, y = current.get_navigation_rect().center
+        dx, dy = {UIAction.UP: (0, -1), UIAction.DOWN: (0, 1),
+                  UIAction.LEFT: (-1, 0), UIAction.RIGHT: (1, 0)}[action]
+        ranked = []
+        for index, candidate in enumerate(candidates):
+            cx, cy = candidate.get_navigation_rect().center
+            forward = (cx - x) * dx + (cy - y) * dy
+            cross = abs((cx - x) * dy - (cy - y) * dx)
+            if candidate is not current and forward > 0:
+                ranked.append((forward + cross * 2, cross, index, candidate))
+        return min(ranked, key=lambda item: item[:3])[3] if ranked else None
 
     def move(self, action):
         manager = self.manager
@@ -140,28 +258,26 @@ class FocusNavigation:
                 return manager.set_focus(candidates[index])
             return False
 
-        axis = getattr(current.parent, "navigation_axis", None)
-        if ((axis == "vertical" and action in (UIAction.UP, UIAction.DOWN))
-                or (axis == "horizontal" and action in (UIAction.LEFT, UIAction.RIGHT))):
-            siblings = [item for item in current.parent.children if item in candidates]
-            step = 1 if action in (UIAction.DOWN, UIAction.RIGHT) else -1
-            index = siblings.index(current) + step
-            if 0 <= index < len(siblings):
-                return manager.set_focus(siblings[index])
+        if getattr(current, "navigation_section", False):
+            if action == UIAction.RIGHT:
+                if current.collapsed:
+                    current.toggle(animated=True)
+                    return True
+                return self.enter(current)
+            if action == UIAction.LEFT and not current.collapsed:
+                current.toggle(animated=True)
+                return True
+
+        structured, target = self._structured_target(current, action, candidates)
+        if structured:
+            return manager.set_focus(target) if target is not None else False
 
         x, y = current.get_navigation_rect().center
         dx, dy = {UIAction.UP: (0, -1), UIAction.DOWN: (0, 1),
                   UIAction.LEFT: (-1, 0), UIAction.RIGHT: (1, 0)}[action]
-        ranked = []
-        for index, candidate in enumerate(candidates):
-            cx, cy = candidate.get_navigation_rect().center
-            forward = (cx - x) * dx + (cy - y) * dy
-            cross = abs((cx - x) * dy - (cy - y) * dx)
-            if candidate is not current and forward > 0:
-                # Prefer aligned controls over diagonally closer controls.
-                ranked.append((forward + cross * 2, cross, index, candidate))
-        if ranked:
-            return manager.set_focus(min(ranked, key=lambda item: item[:3])[3])
+        target = self._spatial_target(current, action, candidates)
+        if target is not None:
+            return manager.set_focus(target)
         if manager.navigation_config.wrap:
             others = [candidate for candidate in candidates if candidate is not current]
             if others:

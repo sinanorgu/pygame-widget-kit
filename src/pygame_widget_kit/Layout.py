@@ -534,6 +534,7 @@ class CollapsibleContainer(VBoxLayout):
     ):
         super().__init__(rect, spacing, padding, z_index, color, border_color)
         self.focusable = True
+        self.navigation_section = True
 
         self.title = title
         self.header_height = header_height
@@ -604,6 +605,25 @@ class CollapsibleContainer(VBoxLayout):
         if modal is not None and self._contains_component(child, modal):
             return None
         return self.get_children_clip_rect()
+
+    def _get_child_navigation_clip_rect(self, child):
+        if self.collapsed:
+            return self.get_children_clip_rect()
+        # Expanded content is logically reachable during its opening animation.
+        modal = self.ui_manager.modal if self.ui_manager is not None else None
+        if modal is not None and self._contains_component(child, modal):
+            return None
+        return pygame.Rect(
+            self.absolute_rect[0], self.absolute_rect[1] + self.header_height + self.padding,
+            self.absolute_rect[2], self._measure_content_height(),
+        )
+
+    def reveal_for_navigation(self):
+        if not self.collapsed and self.animated_height_ratio < 1:
+            if self.ui_manager is not None:
+                self.ui_manager.animation_manager.clear_key((id(self), "collapse_height"))
+            self.animated_height_ratio = 1.0
+            self.mark_layout_dirty()
 
     def set_position(self, x: int, y: int):
         self.rect = (x, y, self.rect[2], self.rect[3])

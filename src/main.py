@@ -326,6 +326,10 @@ def main():
         color=None,
         border_color=None,
         align="left",
+        scrollable=True,
+        show_scrollbar=True,
+        smooth_scroll=True,
+        smooth_scroll_factor=0.12,
     )
 
     right_column = VBoxLayout(

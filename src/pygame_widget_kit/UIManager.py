@@ -135,6 +135,14 @@ class UIManager:
         self.prepare_layout()
         if component is not None and not self.navigation.eligible(component):
             return False
+        if component is not None and self.navigation_enabled:
+            parent = component.parent
+            while parent is not None:
+                parent.reveal_for_navigation()
+                parent = parent.parent
+            self.prepare_layout()
+            if not self.navigation.eligible(component):
+                return False
         self._focus_source = source
         self.focus_visible = source != "pointer" and self.navigation_enabled
         self._set_focus(component)
@@ -177,7 +185,7 @@ class UIManager:
             if self.modal is not None:
                 self._close_modal()
                 return True
-            return False
+            return self.navigation.leave()
         if action in NavigationInput.REPEATING:
             self.navigation.move(action)
         # Even at a menu boundary, don't forward navigation to the game.

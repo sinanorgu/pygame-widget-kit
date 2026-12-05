@@ -230,7 +230,8 @@ held navigation state. Accept and Cancel do not auto-repeat.
 Set `component.focusable = False` to exclude an interactive control. Use
 `component.tab_index` to change sequential order (lower values first; equal
 values preserve tree order). Directional navigation first tries explicit
-neighbors, then the layout's sibling order, then geometry:
+neighbors, then follows nested layout branches. Geometry is the fallback for
+freely positioned controls:
 
 ```python
 play_button.navigation_neighbors[UIAction.RIGHT] = settings_button
@@ -245,6 +246,24 @@ left/right selects an enabled option. Slider left/right adjusts by `step`
 menu, pass `navigation_edit_mode=True`: Accept enters/leaves adjustment mode,
 Cancel leaves it, and left/right outside that mode moves focus. A collapsible
 section's focus rectangle covers its header.
+
+Nested menus follow these rules:
+
+| Context | Controls |
+| --- | --- |
+| Expanded vertical section | Down enters its first control, continues through its contents, then reaches the next section header. Up follows the reverse order. |
+| Collapsed section | Up/down skips its contents. Right opens it; Right again enters its first eligible control. Accept toggles it. |
+| Open section header | Right enters the first control. Left collapses the section. |
+| Section contents | Left returns to the nearest enclosing header when no local horizontal control handles it. Cancel also returns to the header after closing any editor or modal. |
+| Horizontal row | Left/right moves between its controls. Up/down leaves the row and preserves horizontal alignment when entering another row. |
+| Multiple columns | Up/down stays in the current column, including at its boundaries. Horizontal transitions between columns enter a section header rather than an arbitrary nested control. |
+
+With `wrap=True`, directional wrapping stays within the corresponding layout
+branch; Tab/Shift+Tab still traverse the full active focus scope. Disabled and
+hidden controls and decorative labels are skipped. Entering a section during its
+opening animation reveals the focused control immediately. Scrollable columns
+remain navigable when nested inside another clipped layout. The grouped demo in
+`src/main.py` makes both columns scrollable so their lower controls are reachable.
 
 Select focuses its current option on opening. Directions browse without changing
 the value; Accept selects and Cancel dismisses. For custom dialogs, attach the
