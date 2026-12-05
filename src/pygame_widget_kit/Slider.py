@@ -19,7 +19,14 @@ class Slider(UIComponent):
         handle_color=(80, 80, 80),
         handle_hover_color=None,
         handle_border_color=None,
+        step=1,
+        navigation_edit_mode=False,
     ):
+        if step <= 0:
+            raise ValueError("step must be positive")
+        self.step = step
+        self.navigation_edit_mode = navigation_edit_mode
+        self.editing = False
         self.min_value = min_value
         self.max_value = max_value
         self.value = min_value if value is None else value
@@ -41,6 +48,7 @@ class Slider(UIComponent):
 
         rect = (pos[0], pos[1], self.size[0], self.size[1])
         super().__init__(rect, style, z_index, color, border_color, hover_color)
+        self.focusable = True
 
         self.handle_width = min(self.rect[2], self.rect[3])
         self.handle_height = self.rect[3]
@@ -112,8 +120,8 @@ class Slider(UIComponent):
         ratio = (center_x - min_center) / (max_center - min_center)
         self.set_value(self.min_value + ratio * (self.max_value - self.min_value))
 
-    def _begin_drag(self):
-        mouse_x, mouse_y = pygame.mouse.get_pos()
+    def _begin_drag(self, pos):
+        mouse_x, mouse_y = pos
         handle_rect = self._get_handle_rect()
 
         if handle_rect.collidepoint(mouse_x, mouse_y):
@@ -124,13 +132,45 @@ class Slider(UIComponent):
 
         self.dragging = True
 
+    def handle_event(self, event):
+        if not self.visible or not self.enabled:
+            return
+        if event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+            self._begin_drag(event.pos)
+        elif event.type == pygame.MOUSEMOTION and self.dragging:
+            self._set_value_from_mouse(event.pos[0], use_offset=True)
+        elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+            if self.dragging:
+                self._set_value_from_mouse(event.pos[0], use_offset=True)
+            self.dragging = False
+            self.drag_offset = 0
+
+    def activate(self):
+        if not self.visible or not self.enabled:
+            return False
+        self.editing = not self.editing
+        return True
+
+    def end_edit(self):
+        self.editing = False
+
+    def handle_ui_action(self, action):
+        from .Navigation import UIAction
+        if action == UIAction.CANCEL and self.editing:
+            self.end_edit()
+            return True
+        if action in (UIAction.LEFT, UIAction.RIGHT):
+            if self.navigation_edit_mode and not self.editing:
+                return False
+            self.set_value(self.value + (self.step if action == UIAction.RIGHT else -self.step))
+            return True
+        if self.editing and action in (UIAction.UP, UIAction.DOWN):
+            return True
+        return super().handle_ui_action(action)
+
     def on_click(self, event):
         if not self.visible or not self.enabled:
             return
-
-        if not self.dragging:
-            self._set_value_from_mouse(event.pos[0], use_offset=False)
-
         self.dragging = False
         self.drag_offset = 0
         
@@ -138,15 +178,6 @@ class Slider(UIComponent):
     def draw(self, surface: pygame.Surface):
         if not self.visible:
             return
-
-        if self.active and self.enabled:
-            if not self.dragging:
-                self._begin_drag()
-            mouse_x, _ = pygame.mouse.get_pos()
-            self._set_value_from_mouse(mouse_x, use_offset=True)
-        else:
-            self.dragging = False
-            self.drag_offset = 0
 
         super().draw(surface)
 
@@ -162,3 +193,13 @@ class Slider(UIComponent):
         pygame.draw.rect(surface, handle_color, handle_rect, 0)
         if self.handle_border_color:
             pygame.draw.rect(surface, self.handle_border_color, handle_rect, 2)
+        self.draw_focus(surface)
+
+    def on_blur(self):
+        super().on_blur()
+        self.end_edit()
+        self.on_pointer_cancel()
+
+    def on_pointer_cancel(self):
+        self.dragging = False
+        self.drag_offset = 0

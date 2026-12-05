@@ -93,6 +93,15 @@ animasyon, modifier veya clipboard içeriği kalmaz.
 
 ## UI sürücüsü
 
+`interaction/test_navigation.py`, varsayılan kapalı gezinme ayarını, klavye ve
+kumanda eşlemelerini, analog eşiklerini/tekrarı, modal odak dönüşünü, otomatik
+kaydırmayı ve metin düzenleme oturumlarını doğrular. Sürücüde `joystick_button`,
+`joystick_axis`, `joystick_hat`, `controller_button`, `controller_axis` ve
+`text_input` yardımcıları bulunur; son olayın tüketim sonucu `last_consumed`
+üzerinden okunur. Cihaz açma/kapama testleri yalnızca SDL cihaz sınırını taklit
+eder; gerçek widget routing'i çalışır. Fiziksel kumanda eşlemeleri bu headless
+testlerin kapsamı dışındadır.
+
 ```python
 import pygame
 

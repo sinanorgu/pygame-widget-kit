@@ -1,18 +1,203 @@
 import pygame
+import math
 
 from .Animation import AnimationManager
 from .UIComponent import UIComponent
+from .Navigation import UIAction, NavigationConfig, FocusNavigation
+from .Input import NavigationInput
 
 
 class UIManager:
-    def __init__(self, root):
+    def __init__(self, root, navigation_enabled=False, navigation_config=None):
         self.root = root
         self.focused = None
         self.active = None
-        self.modal = None
+        self._modal = None
+        self._modal_stack = []
         self._hovered = None
+        self.navigation_config = navigation_config if navigation_config is not None else NavigationConfig()
+        self._navigation_enabled = False
+        self.focus_visible = False
+        self._focus_source = "pointer"
+        self._navigation_press = None
+        self._window_focused = True
+        self.navigation = FocusNavigation(self)
+        self.navigation_input = NavigationInput(self)
         self.animation_manager = AnimationManager()
         self._bind_manager(root)
+        self.set_navigation_enabled(navigation_enabled)
+
+    @property
+    def navigation_enabled(self):
+        return self._navigation_enabled
+
+    @navigation_enabled.setter
+    def navigation_enabled(self, value):
+        self.set_navigation_enabled(value)
+
+    def set_navigation_enabled(self, enabled):
+        enabled = bool(enabled)
+        if enabled == self._navigation_enabled:
+            return
+        self._navigation_enabled = enabled
+        self.focus_visible = False
+        if enabled:
+            self.navigation_input.start()
+            if self.focused is not None and hasattr(self.focused, "begin_edit"):
+                self.focused.begin_edit()
+        else:
+            self.navigation_input.close()
+            def finish_sessions(component):
+                if getattr(component, "edit_session", None) is not None:
+                    component.end_edit()
+                for child in component.children:
+                    finish_sessions(child)
+            finish_sessions(self.root)
+
+    @property
+    def modal(self):
+        return self._modal
+
+    @modal.setter
+    def modal(self, component):
+        if component is None:
+            self.pop_modal()
+        elif component is not self._modal:
+            self.push_modal(component)
+
+    def push_modal(self, component, initial_focus=None):
+        if self.navigation_enabled and not self._is_available(component):
+            raise ValueError("Modal must be attached to this manager and available")
+        if component is self._modal:
+            return
+        if any(frame[0] is component for frame in self._modal_stack):
+            raise ValueError("Modal is already on the stack")
+        self._modal_stack.append((component, self.focused, getattr(self.focused, "editing", False)))
+        self._modal = component
+        self._clear_navigation_press()
+        if self.navigation_enabled:
+            self._release_capture()
+            self.prepare_layout()
+            candidates = self.navigation.candidates()
+            target = initial_focus or component.default_focus
+            if target not in candidates:
+                target = candidates[0] if candidates else None
+            self._set_focus(target, preserve_edit=True)
+            if target is not None:
+                self.ensure_visible(target)
+
+    def pop_modal(self, component=None):
+        if not self._modal_stack:
+            self._modal = None
+            return False
+        if component is not None and component is not self._modal:
+            return False
+        _, previous, was_editing = self._modal_stack.pop()
+        self._modal = self._modal_stack[-1][0] if self._modal_stack else None
+        self._clear_navigation_press()
+        if self.navigation_enabled:
+            self._release_capture()
+            self.prepare_layout()
+            if previous is None or not self.navigation.eligible(previous):
+                if getattr(previous, "edit_session", None) is not None:
+                    previous.end_edit()
+                candidates = self.navigation.candidates()
+                previous = candidates[0] if candidates else None
+                was_editing = False
+            self._set_focus(previous)
+            if previous is not None:
+                if was_editing and getattr(previous, "edit_session", None) is not None:
+                    previous.begin_edit()
+                self.ensure_visible(previous)
+        return True
+
+    def prepare_layout(self):
+        """Make geometry usable before the first draw and after tree changes."""
+        def visit(component):
+            if not component.visible:
+                return
+            layout = getattr(component, "layout_children", None)
+            if layout is not None:
+                layout()
+            for child in component.children:
+                visit(child)
+        visit(self.root)
+
+    def ensure_visible(self, component):
+        parent = component.parent
+        while parent is not None:
+            ensure = getattr(parent, "ensure_visible", None)
+            if ensure is not None:
+                ensure(component)
+            parent = parent.parent
+
+    def set_focus(self, component, source="navigation"):
+        self.prepare_layout()
+        if component is not None and not self.navigation.eligible(component):
+            return False
+        self._focus_source = source
+        self.focus_visible = source != "pointer" and self.navigation_enabled
+        self._set_focus(component)
+        if component is not None:
+            self.ensure_visible(component)
+        return True
+
+    def _has_navigation_context(self):
+        return self.modal is not None or bool(self.navigation.candidates())
+
+    def _clear_navigation_press(self):
+        if self._navigation_press is not None:
+            self._navigation_press._navigation_pressed = False
+            self._navigation_press = None
+
+    def handle_action(self, action):
+        """Dispatch a semantic action; return whether the UI owns it."""
+        if not self.navigation_enabled or not self._window_focused:
+            return False
+        action = UIAction(action)
+        self.prepare_layout()
+        self._validate_state()
+        if not self._has_navigation_context():
+            return False
+        self._focus_source = "navigation"
+        self.focus_visible = True
+        target = self.focused
+        if target is None or not self.navigation.eligible(target):
+            if action == UIAction.CANCEL:
+                if self.modal is not None:
+                    self._close_modal()
+                    return True
+                return False
+            self.navigation.move(UIAction.NEXT)
+            return True
+        if target.handle_ui_action(action):
+            self._validate_state()
+            return True
+        if action == UIAction.CANCEL:
+            if self.modal is not None:
+                self._close_modal()
+                return True
+            return False
+        if action in NavigationInput.REPEATING:
+            self.navigation.move(action)
+        # Even at a menu boundary, don't forward navigation to the game.
+        return True
+
+    def draw(self, surface):
+        """Draw the tree and a clipped focus overlay above custom widgets."""
+        self.prepare_layout()
+        self.root.draw(surface)
+        if self.focused is not None:
+            old_clip = surface.get_clip()
+            clip = self._ancestor_clip(self.focused)
+            if clip is not None:
+                surface.set_clip(old_clip.clip(clip))
+            self.focused.draw_focus(surface)
+            surface.set_clip(old_clip)
+
+    def close(self):
+        """Release device handles owned by this manager, without quitting Pygame."""
+        self.set_navigation_enabled(False)
 
     def _bind_manager(self, component):
         # Run widget attachment hooks for prebuilt as well as new subtrees.
@@ -88,22 +273,27 @@ class UIManager:
             return component
         return None
 
-    def _set_focus(self, target):
+    def _set_focus(self, target, preserve_edit=False):
         if self.focused is target:
             return
         previous = self.focused
+        self._clear_navigation_press()
         self.focused = None
         if previous is not None:
+            if not preserve_edit and hasattr(previous, "end_edit"):
+                previous.end_edit()
             previous.on_blur()
         self.focused = target
         if target is not None:
             target.on_focus()
 
-    def _release_capture(self):
+    def _release_capture(self, cancel=True):
         target = self.active
         self.active = None
         if target is not None:
             target.active = False
+            if cancel:
+                target.on_pointer_cancel()
         return target
 
     def _close_modal(self):
@@ -113,10 +303,13 @@ class UIManager:
             if hasattr(modal, "close"):
                 modal.close()
             if self.modal is modal:
+                if self.navigation_enabled:
+                    modal.visible = False
                 self.modal = None
 
     def _validate_state(self):
-        if self.modal is not None and not self._is_available(self.modal):
+        had_navigation_focus = self.navigation_enabled and self.focus_visible and self.focused is not None
+        while self.modal is not None and not self._is_available(self.modal):
             self._close_modal()
         if self.focused is not None and not self._can_receive_input(self.focused):
             self._set_focus(None)
@@ -125,6 +318,11 @@ class UIManager:
         if self._hovered is not None and not self._can_receive_input(self._hovered):
             self._hovered.hovered = False
             self._hovered = None
+        if had_navigation_focus:
+            if self.focused is not None and not self.navigation.eligible(self.focused):
+                self._set_focus(None)
+            if self.focused is None:
+                self.navigation.move(UIAction.NEXT)
 
     @staticmethod
     def _dispatch_scroll(target, event):
@@ -135,7 +333,19 @@ class UIManager:
             target = target.parent
 
     def handle_event(self, event: pygame.event.Event):
+        if event.type == pygame.WINDOWFOCUSLOST:
+            self._window_focused = False
+            self.navigation_input.reset()
+            self._release_capture()
+            return False
+        if event.type == pygame.WINDOWFOCUSGAINED:
+            self._window_focused = True
+            return False
+        if self.navigation_enabled:
+            self.prepare_layout()
         self._validate_state()
+        if self.navigation_enabled and self._window_focused and self.navigation_input.handle_event(event):
+            return True
         root = self.modal if self.modal is not None else self.root
 
         if event.type == pygame.MOUSEBUTTONDOWN:
@@ -144,51 +354,76 @@ class UIManager:
             if button in (4, 5):
                 if target is not None:
                     self._dispatch_scroll(target, event)
-                return
+                return target is not None
 
             if self.modal is not None and target is None:
                 self._close_modal()
-                return
+                return True
 
             if button == 1:
+                self._focus_source = "pointer"
+                self.focus_visible = False
+                self._clear_navigation_press()
                 self._release_capture()
-                self._set_focus(target)
+                focus_target = target
+                if self.navigation_enabled and target is not None:
+                    ancestor = target.parent
+                    while ancestor is not None:
+                        if ancestor.navigation_group:
+                            focus_target = ancestor
+                            break
+                        ancestor = ancestor.parent
+                self._set_focus(focus_target)
                 if target is not None:
+                    if self.navigation_enabled and hasattr(target, "begin_edit"):
+                        target.begin_edit()
                     self.active = target
                     target.active = True
                     target.handle_event(event)
             elif button == 3 and target is not None:
+                self._focus_source = "pointer"
+                self.focus_visible = False
                 # Context-menu callbacks may change focus themselves.
                 self._set_focus(target)
                 target.handle_event(event)
-            return
+            return target is not None
 
         if event.type == pygame.MOUSEWHEEL:
             target = self.hit_test(root, pygame.mouse.get_pos())
             if target is not None:
                 self._dispatch_scroll(target, event)
-            return
+            return target is not None
 
         if event.type == pygame.MOUSEBUTTONUP:
+            target = None
             if getattr(event, "button", None) == 1:
-                target = self._release_capture()
+                target = self._release_capture(cancel=False)
                 if target is not None:
                     target.handle_event(event)
                     if (self._can_receive_input(target)
                             and target.is_in_rect(event.pos)
                             and self._point_is_visible(target, event.pos)):
                         target.on_click(event)
-            return
+            return target is not None
 
         if event.type == pygame.MOUSEMOTION:
             self._handle_hover(event.pos)
             if self.active is not None:
                 self.active.handle_event(event)
-            return
+            return self.active is not None or self._hovered is not None
 
-        if event.type in (pygame.KEYDOWN, pygame.KEYUP):
+        if event.type in (pygame.KEYDOWN, pygame.KEYUP, pygame.TEXTINPUT):
             if self.focused is not None:
-                self.focused.handle_event(event)
+                if (self.navigation_enabled and hasattr(self.focused, "editing")
+                        and not self.focused.editing):
+                    return False
+                if not self._window_focused:
+                    return False
+                result = self.focused.handle_event(event)
+                if self.navigation_enabled and not getattr(self.focused, "accepts_text_input", False):
+                    return bool(result)
+                return True
+        return False
 
     def _handle_hover(self, pos):
         target = self.hit_test(self.modal if self.modal is not None else self.root, pos)
@@ -206,5 +441,11 @@ class UIManager:
             target.hovered = True
 
     def update(self, dt: float):
+        if not math.isfinite(dt) or dt < 0:
+            raise ValueError("dt must be finite and nonnegative")
+        if self.navigation_enabled:
+            self.prepare_layout()
         self._validate_state()
         self.animation_manager.update(dt)
+        if self.navigation_enabled and self._window_focused:
+            self.navigation_input.update(dt)

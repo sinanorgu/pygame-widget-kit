@@ -2,6 +2,7 @@
 prune tests
 prune .github
 prune scripts
+prune examples
 prune .venv
 prune htmlcov
 exclude requirements-test.txt

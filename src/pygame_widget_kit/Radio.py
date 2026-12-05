@@ -18,6 +18,8 @@ class Radio(Widget):
         text_color=(0, 0, 0),
     ):
         super().__init__(rect, color=None, border_color=None, z_index=z_index)
+        self.focusable = True
+        self.navigation_group = True
 
         self.options_text = options
         self.selected_index = default_index
@@ -68,6 +70,24 @@ class Radio(Widget):
         for child in self.children:
             child.handle_event(event)
 
+    def handle_ui_action(self, action):
+        from .Navigation import UIAction
+        if action in (UIAction.LEFT, UIAction.RIGHT):
+            step = 1 if action == UIAction.RIGHT else -1
+            indices = range(self.selected_index + step,
+                            len(self.options) if step > 0 else -1, step)
+            for index in indices:
+                option = self.options[index]
+                if option.visible and option.enabled:
+                    return option.activate()
+            return True
+        return super().handle_ui_action(action)
+
+    def activate(self):
+        if self.options and self.visible and self.enabled:
+            return self.options[self.selected_index].activate()
+        return False
+
     def draw(self, surface: pygame.Surface):
         if not self.visible:
             return
@@ -76,6 +96,7 @@ class Radio(Widget):
             pygame.draw.rect(surface, self.color, self.absolute_rect, 0)
 
         self.draw_child(surface)
+        self.draw_focus(surface)
 
 
 
@@ -132,6 +153,12 @@ class RadioOption(Button):
         self.text.draw(surface)
     
     def on_click(self, event):
+        self.activate()
+
+    def activate(self):
+        if not self.visible or not self.enabled:
+            return False
         self.radio.selected_index = self.index
         if self.click_function is not None:
             self.click_function()
+        return True

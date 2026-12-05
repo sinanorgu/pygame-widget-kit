@@ -57,6 +57,7 @@ class Button(UIComponent):
         rect = (pos[0],pos[1],self.size[0],self.size[1])
         
         super().__init__(rect, style, z_index, color, border_color, hover_color)
+        self.focusable = True
         self.add_child(self.text)
     
     def click_bind(self, func, *args):
@@ -68,7 +69,9 @@ class Button(UIComponent):
             return
         
         color = self.color
-        if self.hovered:
+        if self._navigation_pressed:
+            color = self.color_active
+        elif self.hovered:
             color=self.hover_color
 
         if color is not None:
@@ -90,6 +93,7 @@ class Button(UIComponent):
             self.text.draw(surface)
 
         surface.set_clip(old_clip)
+        self.draw_focus(surface)
 
 
     def handle_event(self, event):
@@ -126,11 +130,14 @@ class Button(UIComponent):
                 pass
 
     def on_click(self, event):
+        self.activate()
+
+    def activate(self):
+        if not self.visible or not self.enabled:
+            return False
         if self.click_function is not None:
             self.click_function()
-        else:
-            #print("Button clicked")
-            pass
+        return True
     
 
 
@@ -141,7 +148,9 @@ class ChooseFileButton(Button):
     
         self.chosen_file_path = None
     
-    def on_click(self, event):
+    def activate(self):
+        if not self.visible or not self.enabled:
+            return False
         #print("Dosya seçici ayrı işlemde başlatılıyor...")
                         
         q = multiprocessing.Queue()
@@ -165,7 +174,4 @@ class ChooseFileButton(Button):
         else:
             #print("İşlem iptal edildi veya hata oluştu.")
             pass
-
-        
-        
-    
+        return True

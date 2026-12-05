@@ -306,7 +306,7 @@ def main():
     clock = pygame.time.Clock()
 
     root = Widget((0, 0, SCREEN_WIDTH, SCREEN_HEIGHT), border_color=None)
-    ui = UIManager(root)
+    ui = UIManager(root,True)
 
     title = Text("pygame-widget-kit / grouped component demo", pos=(20, 16), text_color=(0, 0, 0))
     root.add_child(title)

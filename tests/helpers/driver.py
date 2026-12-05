@@ -66,7 +66,7 @@ class UIDriver:
                 self.input.buttons[event.button - 1] = event.type == pygame.MOUSEBUTTONDOWN
         if hasattr(event, "mod"):
             self.input.mods = event.mod
-        self.manager.handle_event(event)
+        self.last_consumed = self.manager.handle_event(event)
         return event
 
     def move_mouse(self, pos):
@@ -163,6 +163,36 @@ class UIDriver:
                 self.press_key(pygame.K_TAB, unicode="\t")
             else:
                 self.press_key(ord(char.lower()) if char.isascii() else 0, unicode=char)
+
+    def text_input(self, text):
+        return self.dispatch(pygame.event.Event(pygame.TEXTINPUT, text=text))
+
+    def joystick_button(self, button, pressed=True, instance_id=1):
+        return self.dispatch(pygame.event.Event(
+            pygame.JOYBUTTONDOWN if pressed else pygame.JOYBUTTONUP,
+            instance_id=instance_id, button=button,
+        ))
+
+    def joystick_axis(self, axis, value, instance_id=1):
+        return self.dispatch(pygame.event.Event(
+            pygame.JOYAXISMOTION, instance_id=instance_id, axis=axis, value=value,
+        ))
+
+    def joystick_hat(self, value, instance_id=1, hat=0):
+        return self.dispatch(pygame.event.Event(
+            pygame.JOYHATMOTION, instance_id=instance_id, hat=hat, value=value,
+        ))
+
+    def controller_button(self, button, pressed=True, instance_id=1):
+        return self.dispatch(pygame.event.Event(
+            pygame.CONTROLLERBUTTONDOWN if pressed else pygame.CONTROLLERBUTTONUP,
+            instance_id=instance_id, button=button,
+        ))
+
+    def controller_axis(self, axis, value, instance_id=1):
+        return self.dispatch(pygame.event.Event(
+            pygame.CONTROLLERAXISMOTION, instance_id=instance_id, axis=axis, value=value,
+        ))
 
     def update(self, dt=0.016):
         self.clock.advance(dt)

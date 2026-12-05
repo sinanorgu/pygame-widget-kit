@@ -21,6 +21,7 @@ class ToggleButton(UIComponent):
     ):
         rect = (pos[0], pos[1], size[0], size[1])
         super().__init__(rect=rect, style=None, z_index=z_index, color=off_color, border_color=border_color, hover_color=None)
+        self.focusable = True
 
         self.state = bool(state)
 
@@ -68,9 +69,13 @@ class ToggleButton(UIComponent):
         return self.state
 
     def on_click(self, event):
+        self.activate()
+
+    def activate(self):
         if not self.visible or not self.enabled:
-            return
+            return False
         self.toggle()
+        return True
 
     def _draw_horizontal_gradient(self, surface, rect: pygame.Rect, start_color, end_color, border_radius):
         gradient_surface = pygame.Surface((rect.width, rect.height), pygame.SRCALPHA)
@@ -165,3 +170,4 @@ class ToggleButton(UIComponent):
 
         if self.border_color:
             pygame.draw.rect(surface, self.border_color, track_rect, 2, border_radius=border_radius)
+        self.draw_focus(surface)

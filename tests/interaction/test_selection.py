@@ -2,7 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from pygame_widget_kit import Button, Radio, Select
+from pygame_widget_kit import Button, Radio, Select, TextInput, VBoxLayout, Widget
 
 
 @pytest.fixture
@@ -59,6 +59,46 @@ def test_select_modal_blocks_a_widget_behind_the_options(root, select, driver):
 
     callback.assert_not_called()
     assert not select.is_open
+
+
+@pytest.mark.parametrize("navigation_enabled", [False, True])
+@pytest.mark.parametrize("draw_through_manager", [False, True])
+@pytest.mark.parametrize("overlapping_subtree", [False, True])
+def test_open_select_options_draw_above_later_controls(
+        root, manager, driver, navigation_enabled, draw_through_manager, overlapping_subtree):
+    manager.navigation_config.gamepad = False
+    manager.navigation_enabled = navigation_enabled
+    layout = VBoxLayout((20, 20, 200, 180))
+    select = Select((0, 0, 180, 30), ["One", "Two", "Three"])
+    layout.add_child(select)
+    root.add_child(layout)
+    behind_color = (245, 30, 160)
+    field = TextInput((0, 0, 180, 90), initial_text="Behind",
+                      bg_color=behind_color, hover_color=behind_color, active_color=behind_color)
+    if overlapping_subtree:
+        # A higher-z sibling subtree must not paint over an active dropdown.
+        panel = Widget((20, 50, 200, 100), z_index=99)
+        panel.add_child(field)
+        root.add_child(panel)
+    else:
+        layout.add_child(field)
+    driver.frame(0)
+    driver.click_widget(select)
+    driver.frame(0)
+    if draw_through_manager:
+        manager.draw(driver.surface)
+
+    for option in select.option_components:
+        x, y, width, height = option.absolute_rect
+        point = (x + width - 6, y + height // 2)
+        assert manager.hit_test(root, point) is option
+        assert driver.surface.get_at(point)[:3] == option.color
+
+    driver.click_widget(select.option_components[1])
+    driver.frame(0)
+    assert select.selected_value == "Two" and not select.is_open
+    assert manager.focused is not field
+    assert driver.surface.get_at(point)[:3] == behind_color
 
 
 def test_select_second_body_click_closes_dropdown(select, driver):
