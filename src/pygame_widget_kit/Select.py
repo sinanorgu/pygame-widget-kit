@@ -15,10 +15,16 @@ class SelectOption(Button):
 
 
     def on_click(self, event):
+        self.activate()
+
+    def activate(self):
+        if not self.visible or not self.enabled:
+            return False
         self.parent_select.set_value(self.value)
         self.parent_select.close()
         if self.click_function:
             self.click_function()
+        return True
 
 
 
@@ -37,6 +43,8 @@ class Select(UIComponent):
         z_index = 0
     ):
         super().__init__(rect, color=color, hover_color=hover_color,border_color=border_color,z_index=z_index)
+        self.focusable = True
+        self.navigation_skip_self_when_modal = True
 
         self.options = options
         self.is_open = False
@@ -48,6 +56,7 @@ class Select(UIComponent):
             pos=(8, 8),
             text_color=(0,0,0)
         )
+        self.text._pointer_events = False
         self.add_child(self.text)
 
         # Dropdown option container
@@ -98,7 +107,9 @@ class Select(UIComponent):
         for opt in self.option_components:
             opt.visible = True
     
-        self.ui_manager.modal = self
+        initial = next((option for option in self.option_components
+                        if option.value == self.selected_value), None)
+        self.ui_manager.push_modal(self, initial_focus=initial)
 
 
     def close(self):
@@ -106,9 +117,9 @@ class Select(UIComponent):
         # for opt in self.option_components:
         #     self.children.remove(opt)
         #self.option_components.clear()
-        self.ui_manager.modal = None
         for opt in self.option_components:
             opt.visible = False
+        self.ui_manager.pop_modal(self)
 
 
     def set_value(self, value):
@@ -118,8 +129,13 @@ class Select(UIComponent):
             self.on_option_change()
 
     def on_click(self, event):
-        if self.enabled:
-            self.toggle()
+        self.activate()
+
+    def activate(self):
+        if not self.visible or not self.enabled:
+            return False
+        self.toggle()
+        return True
     
     def draw(self, surface: pygame.Surface):
         if self.visible == False:

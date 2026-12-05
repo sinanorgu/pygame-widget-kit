@@ -6,6 +6,8 @@ from .ToggleButton import *
 from .Animation import *
 from .Layout import *
 from .UIManager import*
+from .Navigation import UIAction, NavigationConfig
+from .TextEditSession import TextEditSession
 from .Select import*
 from .TextInput import*
 from .Radio import*

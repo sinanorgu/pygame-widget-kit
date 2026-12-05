@@ -3,4 +3,13 @@
 dist/
 build/
 **/*.egg-info
+
 .venv/
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+coverage.json
+htmlcov/
+test-results*.xml
+

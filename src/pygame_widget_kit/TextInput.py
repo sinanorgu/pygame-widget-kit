@@ -1109,6 +1109,12 @@ class TextInput(UIComponent):
             border_color=border_color
         )
 
+        self.focusable = True
+        self.accepts_text_input = True
+        self.editing = False
+        self.edit_session = None
+        self.on_edit_requested = None
+
         self.allow_multiline = allow_multiline
         self.allowed_char_mode = allowed_char_mode
         self.scrollable = True
@@ -1805,9 +1811,7 @@ class TextInput(UIComponent):
 
     def prepare_context_action_for_copy(self):
         if self.ui_manager is not None:
-            if self.ui_manager.focused and self.ui_manager.focused != self:
-                self.ui_manager.focused.on_blur()
-            self.ui_manager.focused = self
+            self.ui_manager._set_focus(self)
         self.on_focus()
 
     def prepare_context_action_for_paste(self):
@@ -1848,16 +1852,91 @@ class TextInput(UIComponent):
             menu_parent.children.remove(self.context_menu)
 
         if self.ui_manager is not None and self.ui_manager.modal is self.context_menu:
-            self.ui_manager.modal = None
+            self.ui_manager.pop_modal(self.context_menu)
 
         self.context_menu = None
+
+    def on_focus(self):
+        super().on_focus()
+        self.caret_visible = not (self.ui_manager is not None and self.ui_manager.navigation_enabled)
+        self.last_blinked_at = time.time()
+
+    def on_blur(self):
+        super().on_blur()
+        self.editing = False
+        self.dragging = False
+        self._scroll_drag_mode = None
+        self._scroll_drag_offset = 0
+        self._click_count = 0
+        self._last_click_time = 0.0
+        self._reset_typing_burst()
+        self.caret_visible = False
+
+    def begin_edit(self, request_keyboard=False):
+        from .TextEditSession import TextEditSession
+        if not self.visible or not self.enabled:
+            return None
+        if self.edit_session is None:
+            self._reset_typing_burst()
+            self.edit_session = TextEditSession(self)
+        self.editing = True
+        self.caret_visible = True
+        self.last_blinked_at = time.time()
+        session = self.edit_session
+        if request_keyboard and self.on_edit_requested is not None:
+            self.on_edit_requested(session)
+        return session
+
+    def on_pointer_cancel(self):
+        self.dragging = False
+        self._scroll_drag_mode = None
+        self._scroll_drag_offset = 0
+
+    def end_edit(self, commit=True):
+        if self.edit_session is not None:
+            self.edit_session._finish(commit)
+        self._reset_typing_burst()
+        self.editing = False
+        self.caret_visible = False
+
+    def activate(self):
+        if not self.visible or not self.enabled:
+            return False
+        if self.editing:
+            self.end_edit()
+        else:
+            self.begin_edit(request_keyboard=True)
+        return True
+
+    def handle_ui_action(self, action):
+        from .Navigation import UIAction
+        if action == UIAction.CANCEL and self.editing:
+            self.end_edit(commit=False)
+            return True
+        if self.editing and action in (UIAction.UP, UIAction.DOWN, UIAction.LEFT, UIAction.RIGHT):
+            # Gamepad directions must not leave an active editor.
+            return True
+        return super().handle_ui_action(action)
 
     def on_click(self, event):
         self.handle_event(event)
 
     def handle_event(self, event: pygame.event.Event):
-        if not self.enabled:
+        if not self.visible or not self.enabled:
             return
+
+        navigation = self.ui_manager is not None and self.ui_manager.navigation_enabled
+        text_events = navigation and self.ui_manager.navigation_config.text_input_events
+        if event.type == pygame.TEXTINPUT:
+            if text_events and self.editing:
+                self.insert_text(event.text)
+            return
+        if navigation and event.type == pygame.KEYDOWN:
+            if not self.editing:
+                return
+            if event.key == pygame.K_RETURN and not self.allow_multiline:
+                self.end_edit()
+                return
 
         if event.type == pygame.MOUSEMOTION and self._scroll_drag_mode is not None:
             self._scrollbar_set_from_pointer(self._scroll_drag_mode, event.pos, self._scroll_drag_offset)
@@ -2082,6 +2161,16 @@ class TextInput(UIComponent):
                 self._delete_next_char()
             return
 
+        if event.key in (pygame.K_HOME, pygame.K_END):
+            self._reset_typing_burst()
+            if event.key == pygame.K_HOME:
+                target = self._doc_start_pos() if has_ctrl_or_cmd else self._current_line_start_pos()
+            else:
+                target = self._doc_end_pos() if has_ctrl_or_cmd else self._current_line_end_pos()
+            self._set_cursor_pos(target, keep_selection=has_shift)
+            self._preferred_col = None
+            return
+
         if event.key == pygame.K_RIGHT:
             self._reset_typing_burst()
             if self.has_selection() and not has_shift and not has_word_mod and not has_cmd:
@@ -2144,7 +2233,7 @@ class TextInput(UIComponent):
                 self._preferred_col = preferred
             return
 
-        if event.unicode and (event.unicode.isprintable() or (self.allow_multiline and event.unicode == "\n")):
+        if not text_events and event.unicode and (event.unicode.isprintable() or (self.allow_multiline and event.unicode == "\n")):
             c = event.unicode
             if c == "\n" and not self.allow_multiline:
                 return
@@ -2154,7 +2243,7 @@ class TextInput(UIComponent):
             self._preferred_col = None
 
     def update(self):
-        if not self.focused:
+        if not self.focused or (self.ui_manager is not None and self.ui_manager.navigation_enabled and not self.editing):
             self.caret_visible = False
             return
 
@@ -2292,6 +2381,8 @@ class TextInput(UIComponent):
             pygame.draw.rect(surface, self._scrollbar_track_color, corner)
 
     def draw(self, surface):
+        if not self.visible:
+            return
         super().draw(surface)
         self.update()
 

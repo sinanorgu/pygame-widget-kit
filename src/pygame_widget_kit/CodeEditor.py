@@ -199,12 +199,12 @@ class CodeEditor(TextInput):
         before_cursor = (self.cursor_line, self.cursor_col)
         super().handle_event(event)
 
-        if event.type != pygame.KEYDOWN:
+        if event.type not in (pygame.KEYDOWN, pygame.TEXTINPUT):
             return
 
         mods = getattr(event, "mod", pygame.key.get_mods())
         has_ctrl_or_cmd = bool(mods & (pygame.KMOD_CTRL | pygame.KMOD_META))
-        if has_ctrl_or_cmd and event.key == pygame.K_SPACE:
+        if event.type == pygame.KEYDOWN and has_ctrl_or_cmd and event.key == pygame.K_SPACE:
             self.request_completions()
             return
 
@@ -217,6 +217,8 @@ class CodeEditor(TextInput):
             self.request_completions()
 
     def draw(self, surface):
+        if not self.visible:
+            return
         UIComponent.draw(self, surface)
         self.update()
 

@@ -1,0 +1,13 @@
+# Source distributions must not ship development-only files.
+prune tests
+prune .github
+prune scripts
+prune examples
+prune .venv
+prune htmlcov
+exclude requirements-test.txt
+exclude .coverage
+exclude coverage.*
+exclude test-results*.xml
+exclude src/main.py
+global-exclude __pycache__ *.py[cod] .DS_Store

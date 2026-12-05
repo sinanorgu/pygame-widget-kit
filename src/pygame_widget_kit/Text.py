@@ -25,20 +25,26 @@ class Text(UIComponent):
         
     def set_text(self,new_text_str):
         self.text_str = new_text_str
-        self.render = self.font.render(self.text_str, True,self.text_color , None)        
+        self._refresh_render()
+
+    def _refresh_render(self):
+        previous_size = self.rect[2:]
+        self.render = self.font.render(self.text_str, True, self.text_color, None)
         self.size = self.render.get_size()
+        self.rect = (self.rect[0], self.rect[1], *self.size)
+        self.update_absolute_rect()
+        if self.size != previous_size and self.parent is not None and hasattr(self.parent, "mark_layout_dirty"):
+            self.parent.mark_layout_dirty()
 
     
     def update_font_size(self,new_size):
         self.font_size = new_size
         self.font = pygame.font.SysFont(self.font_type, self.font_size)
-        self.render = self.font.render(self.text_str, True,(255,255,255) , None)        
-        self.size = self.render.get_size()
+        self._refresh_render()
     def update_font_type(self,new_type):
         self.font_type = new_type
         self.font = pygame.font.SysFont(self.font_type, self.font_size)
-        self.render = self.font.render(self.text_str, True,(255,255,255) , None)        
-        self.size = self.render.get_size()
+        self._refresh_render()
     
 
     def draw(self, surface):

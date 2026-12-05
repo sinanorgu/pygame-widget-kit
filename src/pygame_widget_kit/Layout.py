@@ -248,6 +248,27 @@ class LayoutContainer(Widget):
         """Override in subclasses."""
         raise NotImplementedError
 
+    def ensure_visible(self, component):
+        """Scroll a descendant into view immediately, including nested layouts."""
+        if not self.scrollable:
+            return
+        ancestor = component.parent
+        while ancestor is not None and ancestor is not self:
+            ancestor = ancestor.parent
+        if ancestor is None:
+            return
+        self.layout_children()
+        viewport = self._viewport_rect_absolute()
+        rect = component.get_navigation_rect()
+        delta = 0
+        if rect.height > viewport.height or rect.top < viewport.top:
+            delta = rect.top - viewport.top
+        elif rect.bottom > viewport.bottom:
+            delta = rect.bottom - viewport.bottom
+        if delta:
+            self._set_scroll_y(self._scroll_y + delta)
+            self.layout_children()
+
     def draw(self, surface: pygame.Surface):
         self.layout_children()
         super().draw(surface)
@@ -312,6 +333,10 @@ class LayoutContainer(Widget):
                 self._scroll_by(-event.y * self.wheel_step)
             return
 
+    def on_pointer_cancel(self):
+        self._scrollbar_dragging = False
+        self._scrollbar_drag_offset = 0
+
 
 class VBoxLayout(LayoutContainer):
     """Vertical box layout: stacks children from top to bottom."""
@@ -345,6 +370,7 @@ class VBoxLayout(LayoutContainer):
             smooth_snap_threshold=smooth_snap_threshold,
         )
         self.align = align  # "left", "center", "right"
+        self.navigation_axis = "vertical"
 
     def _do_layout(self):
         if not self.children:
@@ -436,6 +462,7 @@ class HBoxLayout(LayoutContainer):
             smooth_snap_threshold=smooth_snap_threshold,
         )
         self.align = align  # "top", "center", "bottom"
+        self.navigation_axis = "horizontal"
 
     def _do_layout(self):
         if not self.children:
@@ -506,6 +533,8 @@ class CollapsibleContainer(VBoxLayout):
         show_body_when_collapsed: bool = True,
     ):
         super().__init__(rect, spacing, padding, z_index, color, border_color)
+        self.focusable = True
+        self.navigation_section = True
 
         self.title = title
         self.header_height = header_height
@@ -544,8 +573,57 @@ class CollapsibleContainer(VBoxLayout):
             self.parent.mark_layout_dirty()
 
     def on_click(self, event):
-        if self._header_rect.collidepoint(event.pos):
-            self.toggle(animated=True)
+        header = pygame.Rect(*self.absolute_rect[:3], self.header_height)
+        if header.collidepoint(event.pos):
+            self.activate()
+
+    def activate(self):
+        if not self.visible or not self.enabled:
+            return False
+        self.toggle(animated=True)
+        return True
+
+    def get_navigation_rect(self):
+        return pygame.Rect(*self.absolute_rect[:3], self.header_height)
+
+    def is_in_rect(self, pos):
+        return pygame.Rect(*self.absolute_rect[:3], self.get_layout_height()).collidepoint(pos)
+
+    def get_children_clip_rect(self):
+        self.content_height = self._measure_content_height()
+        return pygame.Rect(
+            self.absolute_rect[0],
+            self.absolute_rect[1] + self.header_height + self.padding,
+            self.absolute_rect[2],
+            max(0, round(self.content_height * self.animated_height_ratio)),
+        )
+
+    def _get_child_event_clip_rect(self, child):
+        # draw() defers the modal's subtree until after restoring the body clip.
+        # Outer viewport clips still apply when UIManager walks its ancestors.
+        modal = self.ui_manager.modal if self.ui_manager is not None else None
+        if modal is not None and self._contains_component(child, modal):
+            return None
+        return self.get_children_clip_rect()
+
+    def _get_child_navigation_clip_rect(self, child):
+        if self.collapsed:
+            return self.get_children_clip_rect()
+        # Expanded content is logically reachable during its opening animation.
+        modal = self.ui_manager.modal if self.ui_manager is not None else None
+        if modal is not None and self._contains_component(child, modal):
+            return None
+        return pygame.Rect(
+            self.absolute_rect[0], self.absolute_rect[1] + self.header_height + self.padding,
+            self.absolute_rect[2], self._measure_content_height(),
+        )
+
+    def reveal_for_navigation(self):
+        if not self.collapsed and self.animated_height_ratio < 1:
+            if self.ui_manager is not None:
+                self.ui_manager.animation_manager.clear_key((id(self), "collapse_height"))
+            self.animated_height_ratio = 1.0
+            self.mark_layout_dirty()
 
     def set_position(self, x: int, y: int):
         self.rect = (x, y, self.rect[2], self.rect[3])
@@ -683,12 +761,7 @@ class CollapsibleContainer(VBoxLayout):
 
         pygame.draw.rect(surface, self.border_color, area_rect, 2, border_radius=5)
 
-        clip_rect = pygame.Rect(
-            self.absolute_rect[0],
-            self.absolute_rect[1] + self.header_height + self.padding,
-            self.absolute_rect[2],
-            max(0, round(self.content_height * self.animated_height_ratio)),
-        )
+        clip_rect = self.get_children_clip_rect()
         old_clip = surface.get_clip()
         effective_clip = clip_rect.clip(old_clip)
         surface.set_clip(effective_clip)
@@ -711,3 +784,4 @@ class CollapsibleContainer(VBoxLayout):
 
         for child in deferred_draw:
             child.draw(surface)
+        self.draw_focus(surface)
