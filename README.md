@@ -241,7 +241,10 @@ ui.handle_action(UIAction.DOWN)  # one-shot action from another input source
 
 Button, ToggleButton, Select, Radio, Slider, TextInput, CodeEditor, and
 CollapsibleContainer participate automatically. Radio is one focus stop;
-left/right selects an enabled option. Slider left/right adjusts by `step`
+up/down selects an enabled, visible option to match its vertical layout. At the
+first/last available option, another up/down command leaves the group in that
+direction. Left/right navigates to neighboring controls without changing the
+radio value. Slider left/right adjusts by `step`
 (default `1`), while up/down leaves the slider. For a slider inside a horizontal
 menu, pass `navigation_edit_mode=True`: Accept enters/leaves adjustment mode,
 Cancel leaves it, and left/right outside that mode moves focus. A collapsible
@@ -252,8 +255,8 @@ Nested menus follow these rules:
 | Context | Controls |
 | --- | --- |
 | Expanded vertical section | Down enters its first control, continues through its contents, then reaches the next section header. Up follows the reverse order. |
-| Collapsed section | Up/down skips its contents. Right opens it; Right again enters its first eligible control. Accept toggles it. |
-| Open section header | Right enters the first control. Left collapses the section. |
+| Collapsed section | Up/down skips its contents. Accept opens it; Down then enters the first eligible control. |
+| Section header | Left/right moves directly to a neighboring section/column, preserving open/closed states. Accept toggles the section; Down enters its contents if open. |
 | Section contents | Left returns to the nearest enclosing header when no local horizontal control handles it. Cancel also returns to the header after closing any editor or modal. |
 | Horizontal row | Left/right moves between its controls. Up/down leaves the row and preserves horizontal alignment when entering another row. |
 | Multiple columns | Up/down stays in the current column, including at its boundaries. Horizontal transitions between columns enter a section header rather than an arbitrary nested control. |

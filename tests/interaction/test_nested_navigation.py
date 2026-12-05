@@ -1,12 +1,13 @@
 """Predictable traversal through sections, rows and scrollable columns."""
 
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pygame
 import pytest
 
 from pygame_widget_kit import (
-    Button, CollapsibleContainer, HBoxLayout, NavigationConfig, Select, Slider,
+    Button, CollapsibleContainer, HBoxLayout, NavigationConfig, Radio, Select, Slider,
     Text, TextInput, UIAction, VBoxLayout, Widget,
 )
 
@@ -81,15 +82,27 @@ def test_wrapping_stays_in_current_column(navigation, menu, driver):
     assert navigation.focused is menu.last_button
 
 
-def test_right_opens_section_then_enters_its_first_control_without_waiting(navigation, menu, driver):
-    navigation.set_focus(menu.closed)
+@pytest.mark.parametrize("left_collapsed", [False, True])
+@pytest.mark.parametrize("right_collapsed", [False, True])
+def test_section_arrows_change_columns_in_one_press_without_toggling(
+        navigation, menu, driver, left_collapsed, right_collapsed):
+    if left_collapsed:
+        menu.first.toggle(animated=False)
+    if right_collapsed:
+        menu.other.toggle(animated=False)
+    navigation.set_focus(menu.first)
     driver.press_key(pygame.K_RIGHT)
-    assert not menu.closed.collapsed and navigation.focused is menu.closed
+    assert navigation.focused is menu.other
+    # Extra presses at the edge must not open or enter the target section.
     driver.press_key(pygame.K_RIGHT)
-    assert navigation.focused is menu.closed.children[0]
-    assert menu.closed.animated_height_ratio == 1
-    driver.update(0.3)
-    assert menu.closed.animated_height_ratio == 1
+    driver.press_key(pygame.K_RIGHT)
+    assert navigation.focused is menu.other
+    assert menu.first.collapsed is left_collapsed
+    assert menu.other.collapsed is right_collapsed
+    driver.press_key(pygame.K_LEFT)
+    assert navigation.focused is menu.first
+    assert menu.first.collapsed is left_collapsed
+    assert menu.other.collapsed is right_collapsed
 
 
 def test_down_can_enter_a_section_immediately_after_accept_opens_it(navigation, menu, driver):
@@ -99,12 +112,14 @@ def test_down_can_enter_a_section_immediately_after_accept_opens_it(navigation, 
     assert navigation.focused is menu.closed.children[0]
 
 
-def test_left_returns_to_header_then_collapses_section(navigation, menu, driver):
+def test_left_returns_to_header_and_accept_toggles_section(navigation, menu, driver):
     navigation.set_focus(menu.button)
     driver.press_key(pygame.K_LEFT)
     assert navigation.focused is menu.first and not menu.first.collapsed
     driver.press_key(pygame.K_LEFT)
-    assert menu.first.collapsed and navigation.focused is menu.first
+    assert not menu.first.collapsed and navigation.focused is menu.first
+    driver.press_key(pygame.K_RETURN)
+    assert menu.first.collapsed
     driver.press_key(pygame.K_DOWN)
     assert navigation.focused is menu.closed
 
@@ -121,9 +136,9 @@ def test_nested_sections_enter_and_leave_one_level_at_a_time(navigation, menu, d
     assert navigation.focused is control
     driver.press_key(pygame.K_LEFT)
     assert navigation.focused is inner
-    driver.press_key(pygame.K_LEFT)
+    driver.press_key(pygame.K_RETURN)
     assert inner.collapsed
-    driver.press_key(pygame.K_LEFT)
+    driver.press_key(pygame.K_ESCAPE)
     assert navigation.focused is menu.first
 
 
@@ -176,9 +191,9 @@ def test_horizontal_column_transition_selects_a_header_not_random_content(naviga
     navigation.set_focus(menu.button)
     driver.press_key(pygame.K_RIGHT)
     assert navigation.focused is menu.other
-    driver.press_key(pygame.K_LEFT)  # collapse the current section
-    driver.press_key(pygame.K_LEFT)  # move back to the left column
+    driver.press_key(pygame.K_LEFT)
     assert navigation.focused is menu.first
+    assert not menu.first.collapsed and not menu.other.collapsed
 
 
 def test_plain_widget_wrappers_do_not_skip_their_remaining_children(navigation, menu, driver):
@@ -260,3 +275,114 @@ def test_unmapped_horizontal_direction_stays_in_a_vertical_section(navigation, r
     navigation.set_focus(narrow)
     driver.press_key(pygame.K_RIGHT)
     assert navigation.focused is narrow
+
+
+def test_radio_uses_vertical_arrows_and_leaves_at_option_boundaries(navigation, menu, driver):
+    radio = Radio((0, 0, 220, 90), ["A", "B", "C"])
+    after = Button("After radio", size=(120, 32))
+    menu.first.add_child(radio)
+    menu.first.add_child(after)
+    navigation.set_focus(menu.button)
+    for expected_focus, expected_index in (
+            (radio, 0), (radio, 1), (radio, 2), (after, 2)):
+        driver.press_key(pygame.K_DOWN)
+        assert navigation.focused is expected_focus
+        assert radio.selected_index == expected_index
+    for expected_focus, expected_index in (
+            (radio, 2), (radio, 1), (radio, 0), (menu.button, 0)):
+        driver.press_key(pygame.K_UP)
+        assert navigation.focused is expected_focus
+        assert radio.selected_index == expected_index
+
+
+def test_radio_skips_unavailable_options_and_calls_only_changed_option(navigation, menu, driver):
+    radio = Radio((0, 0, 220, 120), ["A", "B", "C", "D"])
+    radio.options[1].enabled = False
+    radio.options[2].visible = False
+    callbacks = [Mock() for _ in radio.options]
+    for option, callback in zip(radio.options, callbacks):
+        option.click_bind(callback)
+    menu.first.add_child(radio)
+    navigation.set_focus(radio)
+    driver.press_key(pygame.K_DOWN)
+    assert radio.get_value() == "D" and navigation.focused is radio
+    driver.press_key(pygame.K_DOWN)
+    assert navigation.focused is menu.closed and radio.get_value() == "D"
+    navigation.set_focus(radio)
+    driver.press_key(pygame.K_UP)
+    assert radio.get_value() == "A"
+    callbacks[0].assert_called_once()
+    callbacks[3].assert_called_once()
+    callbacks[1].assert_not_called()
+    callbacks[2].assert_not_called()
+
+
+def test_radio_horizontal_arrows_navigate_without_changing_selection(navigation, menu, driver):
+    radio = Radio((0, 0, 220, 90), ["A", "B", "C"], default_index=1)
+    menu.first.add_child(radio)
+    navigation.set_focus(radio)
+    driver.press_key(pygame.K_RIGHT)
+    assert navigation.focused is menu.other and radio.selected_index == 1
+    navigation.set_focus(radio)
+    driver.press_key(pygame.K_LEFT)
+    assert navigation.focused is menu.first and radio.selected_index == 1
+
+
+def test_radio_in_horizontal_row_can_move_to_the_next_control(navigation, root, driver):
+    row = HBoxLayout((20, 20, 500, 150), spacing=20)
+    radio = Radio((0, 0, 220, 90), ["A", "B", "C"])
+    button = Button("Right neighbor", size=(160, 32))
+    row.add_child(radio)
+    row.add_child(button)
+    root.add_child(row)
+    navigation.set_focus(radio)
+    driver.press_key(pygame.K_RIGHT)
+    assert navigation.focused is button and radio.get_value() == "A"
+    driver.press_key(pygame.K_LEFT)
+    assert navigation.focused is radio and radio.get_value() == "A"
+
+
+def test_dpad_changes_radio_vertically_and_section_horizontally(navigation, menu, driver):
+    navigation.navigation_config.gamepad = True
+    radio = Radio((0, 0, 220, 90), ["A", "B", "C"])
+    menu.first.add_child(radio)
+    navigation.set_focus(radio)
+    driver.controller_button(pygame.CONTROLLER_BUTTON_DPAD_DOWN)
+    driver.controller_button(pygame.CONTROLLER_BUTTON_DPAD_DOWN, False)
+    assert radio.get_value() == "B" and navigation.focused is radio
+    navigation.set_focus(menu.first)
+    driver.controller_button(pygame.CONTROLLER_BUTTON_DPAD_RIGHT)
+    driver.controller_button(pygame.CONTROLLER_BUTTON_DPAD_RIGHT, False)
+    assert navigation.focused is menu.other
+    assert not menu.first.collapsed and not menu.other.collapsed
+
+
+@pytest.mark.parametrize("wrap", [False, True])
+def test_freely_positioned_section_arrows_never_enter_own_children(navigation, root, driver, wrap):
+    navigation.navigation_config.wrap = wrap
+    left = CollapsibleContainer((20, 20, 240, 160), title="Left")
+    right = CollapsibleContainer((400, 20, 240, 160), title="Right")
+    left.add_child(Button("Wide child", size=(230, 32)))
+    right.add_child(Button("Right child", size=(230, 32)))
+    root.add_child(left)
+    root.add_child(right)
+    navigation.set_focus(left)
+    driver.press_key(pygame.K_RIGHT)
+    assert navigation.focused is right
+    driver.press_key(pygame.K_RIGHT)
+    assert navigation.focused is (left if wrap else right)
+    assert not left.collapsed and not right.collapsed
+
+
+def test_header_with_no_horizontal_neighbor_only_toggles_on_accept(navigation, root, driver):
+    container = section("Only section", collapsed=True)
+    container.add_child(Button("Child", size=(120, 32)))
+    root.add_child(container)
+    navigation.set_focus(container)
+    driver.press_key(pygame.K_RIGHT)
+    driver.press_key(pygame.K_LEFT)
+    assert navigation.focused is container and container.collapsed
+    driver.press_key(pygame.K_RETURN)
+    assert not container.collapsed
+    driver.press_key(pygame.K_DOWN)
+    assert navigation.focused is container.children[0]

@@ -210,18 +210,38 @@ class FocusNavigation:
                         return True, target
                 if action == UIAction.UP and parent in candidates:
                     return True, parent
-            if action == UIAction.LEFT and getattr(parent, "navigation_section", False) and parent in candidates:
+            if (action == UIAction.LEFT and not getattr(current, "navigation_section", False)
+                    and getattr(parent, "navigation_section", False) and parent in candidates):
                 return True, parent
             node = parent
         if boundary is not None:
             target = self._entry(boundary, action, candidates, current) if self.manager.navigation_config.wrap else None
             return True, target
-        if not vertical and in_vertical_layout:
+        if not vertical and in_vertical_layout and not getattr(current, "navigation_section", False):
             return True, None
         return False, None
 
-    @staticmethod
-    def _spatial_target(current, action, candidates):
+    def _spatial_entries(self, current, action, candidates):
+        if action in (UIAction.LEFT, UIAction.RIGHT) and getattr(current, "navigation_section", False):
+            # Section arrows navigate between neighboring branches, not into
+            # their contents or back to an ancestor header.
+            entries = []
+            for candidate in candidates:
+                if (self.manager._is_descendant(candidate, current)
+                        or self.manager._is_descendant(current, candidate)):
+                    continue
+                parent = candidate.parent
+                while parent is not None:
+                    if parent in candidates and getattr(parent, "navigation_section", False):
+                        break
+                    parent = parent.parent
+                if parent is None:
+                    entries.append(candidate)
+            return entries
+        return candidates
+
+    def _spatial_target(self, current, action, candidates):
+        candidates = self._spatial_entries(current, action, candidates)
         x, y = current.get_navigation_rect().center
         dx, dy = {UIAction.UP: (0, -1), UIAction.DOWN: (0, 1),
                   UIAction.LEFT: (-1, 0), UIAction.RIGHT: (1, 0)}[action]
@@ -258,20 +278,11 @@ class FocusNavigation:
                 return manager.set_focus(candidates[index])
             return False
 
-        if getattr(current, "navigation_section", False):
-            if action == UIAction.RIGHT:
-                if current.collapsed:
-                    current.toggle(animated=True)
-                    return True
-                return self.enter(current)
-            if action == UIAction.LEFT and not current.collapsed:
-                current.toggle(animated=True)
-                return True
-
         structured, target = self._structured_target(current, action, candidates)
         if structured:
             return manager.set_focus(target) if target is not None else False
 
+        candidates = self._spatial_entries(current, action, candidates)
         x, y = current.get_navigation_rect().center
         dx, dy = {UIAction.UP: (0, -1), UIAction.DOWN: (0, 1),
                   UIAction.LEFT: (-1, 0), UIAction.RIGHT: (1, 0)}[action]

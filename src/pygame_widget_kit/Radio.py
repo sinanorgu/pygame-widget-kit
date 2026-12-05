@@ -72,15 +72,19 @@ class Radio(Widget):
 
     def handle_ui_action(self, action):
         from .Navigation import UIAction
-        if action in (UIAction.LEFT, UIAction.RIGHT):
-            step = 1 if action == UIAction.RIGHT else -1
+        if not self.visible or not self.enabled:
+            return False
+        if action in (UIAction.UP, UIAction.DOWN):
+            step = 1 if action == UIAction.DOWN else -1
             indices = range(self.selected_index + step,
                             len(self.options) if step > 0 else -1, step)
             for index in indices:
                 option = self.options[index]
                 if option.visible and option.enabled:
                     return option.activate()
-            return True
+            # At the first/last available option, let layout navigation move
+            # out of the group instead of trapping focus inside it.
+            return False
         return super().handle_ui_action(action)
 
     def activate(self):
